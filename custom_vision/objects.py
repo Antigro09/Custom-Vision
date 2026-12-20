@@ -25,10 +25,14 @@ class LetterboxTransform:
     def restore_boxes(self, boxes: np.ndarray) -> np.ndarray:
         """Map xyxy boxes to original image coordinates and clip to its bounds."""
         restored = np.array(boxes, dtype=np.float32, copy=True)
-        restored[:, [0, 2]] = (restored[:, [0, 2]] - self.pad_left) / self.scale_x
-        restored[:, [1, 3]] = (restored[:, [1, 3]] - self.pad_top) / self.scale_y
-        restored[:, [0, 2]] = np.clip(restored[:, [0, 2]], 0, self.original_width)
-        restored[:, [1, 3]] = np.clip(restored[:, [1, 3]], 0, self.original_height)
+        # Slice views avoid four gathers and their temporary arrays per frame.
+        x, y = restored[:, ::2], restored[:, 1::2]
+        x -= self.pad_left
+        x /= self.scale_x
+        y -= self.pad_top
+        y /= self.scale_y
+        np.clip(x, 0, self.original_width, out=x)
+        np.clip(y, 0, self.original_height, out=y)
         return restored
 
 
@@ -165,13 +169,27 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
             f"output with {expected_channels} channels, got {output.shape}; check output_format, task and labels."
         )
     candidates = candidates.astype(np.float32, copy=False)
-    # Invalid model output must never leak NaN/Infinity onto NetworkTables or JSON.
-    candidates = candidates[np.all(np.isfinite(candidates), axis=1)]
+    # The single-class FUEL export usually has very few surviving candidates.
+    # Reject non-finite rows and invalid probabilities before the early cutoff.
+    finite = np.all(np.isfinite(candidates), axis=1)
+    single = output_format == "yolov8_raw" and len(labels) == 1
+    if single:
+        scores = candidates[:, 4]
+        if np.any(finite & ((scores < 0) | (scores > 1))):
+            raise ValueError("YOLO class scores must be probabilities in [0,1]; logits are unsupported.")
+        finite &= scores >= confidence_threshold
+        if not np.any(finite):
+            return []
+    candidates = candidates[finite]
     if not len(candidates):
         return []
     if output_format == "yolov8_raw":
-        class_ids = np.argmax(candidates[:, 4:4 + len(labels)], axis=1)
-        scores = candidates[np.arange(len(candidates)), 4 + class_ids]
+        if single:
+            scores = candidates[:, 4]
+            class_ids = np.zeros(len(candidates), dtype=np.intp)
+        else:
+            class_ids = np.argmax(candidates[:, 4:4 + len(labels)], axis=1)
+            scores = candidates[np.arange(len(candidates)), 4 + class_ids]
         coefficients = candidates[:, 4 + len(labels):]
         boxes = np.concatenate((candidates[:, :2] - candidates[:, 2:4] / 2,
                                 candidates[:, :2] + candidates[:, 2:4] / 2), axis=1)
@@ -183,7 +201,7 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
         class_ids = raw_classes.astype(np.int32)
         coefficients = candidates[:, 6:]
         boxes = candidates[:, :4]
-    if np.any((scores < 0) | (scores > 1)):
+    if not single and np.any((scores < 0) | (scores > 1)):
         raise ValueError("YOLO class scores must be probabilities in [0,1]; logits are unsupported.")
     valid = (scores >= confidence_threshold) & (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
     if allowed_class_ids is not None:
@@ -192,15 +210,17 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
     if not len(boxes):
         return []
     # Bound CPU NMS work for an unexpectedly noisy model at startup.
-    order = np.argsort(-scores, kind="stable")[:3000]
-    boxes, scores, class_ids, coefficients = boxes[order], scores[order], class_ids[order], coefficients[order]
-    network_boxes = boxes.copy()
+    if len(boxes) > 1:
+        order = np.argsort(-scores, kind="stable")[:3000]
+        boxes, scores, class_ids, coefficients = boxes[order], scores[order], class_ids[order], coefficients[order]
+    network_boxes = boxes
     boxes = transform.restore_boxes(boxes)
     valid = (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
     boxes, scores, class_ids = boxes[valid], scores[valid], class_ids[valid]
-    network_boxes, coefficients = network_boxes[valid], coefficients[valid]
+    if prototypes is not None:
+        network_boxes, coefficients = network_boxes[valid], coefficients[valid]
     keep = (classwise_nms(boxes, scores, class_ids, iou_threshold, max_detections)
-            if output_format == "yolov8_raw" else list(range(min(len(boxes), max_detections))))
+            if output_format == "yolov8_raw" and len(boxes) > 1 else range(min(len(boxes), max_detections)))
     detections = []
     for rank, i in enumerate(keep):
         detection = _detection(int(class_ids[i]), labels[int(class_ids[i])], float(scores[i]), boxes[i],
@@ -279,10 +299,11 @@ class ObjectPipeline:
     degrees: yaw positive right, pitch positive up.
     """
 
-    def __init__(self, config: dict, calibration: dict | None = None) -> None:
+    def __init__(self, config: dict, calibration: dict | None = None, *, camera=None) -> None:
         self.config = dict(config)
         self.backend = config.get("backend", "contour")
         self._model = None
+        self._cuda_shape = self._cuda_transform = None
         self._calibration = None
         self.max_detections = int(config.get("max_detections", 16))
         if not 1 <= self.max_detections <= 32:
@@ -371,6 +392,18 @@ class ObjectPipeline:
             dtype = self._model.input_dtype if self.backend == "tensorrt" else np.float32
             self._rgb_packer = _RGBTensorPacker(self.input_size, dtype)
             self._tensor = self._rgb_packer.tensor
+            if self.backend == "tensorrt" and config.get("cuda_preprocess", False):
+                from .cuda_preprocess import INPUT_SHAPES, source_shape
+                try:
+                    shape = source_shape(camera)
+                    if shape in INPUT_SHAPES:
+                        self._cuda_shape = shape
+                        probe = np.random.default_rng(1086).integers(0, 256, shape, dtype=np.uint8)
+                        padded, self._cuda_transform = letterbox(probe, self.input_size)
+                        self._model.prepare_cuda_preprocess(probe, self._rgb_packer.pack(padded))
+                except Exception:
+                    self._model.close()
+                    raise
         else:
             raise ValueError(f"Unsupported object backend {self.backend!r}; use contour, hsv, tensorrt, or opencv_onnx.")
 
@@ -387,6 +420,7 @@ class ObjectPipeline:
         started = time.perf_counter()
         if not isinstance(frame_bgr, np.ndarray) or frame_bgr.dtype != np.uint8 or frame_bgr.ndim not in (2, 3) or min(frame_bgr.shape[:2]) <= 0:
             raise ValueError("ObjectPipeline.process requires a nonempty uint8 grayscale [H,W] or BGR [H,W,3] image.")
+        preprocess = frame_bgr.shape == self._cuda_shape and self._cuda_transform is not None
         if frame_bgr.ndim == 2:
             frame_bgr = cv2.cvtColor(frame_bgr, cv2.COLOR_GRAY2BGR)
         if frame_bgr.shape[2] != 3:
@@ -399,8 +433,11 @@ class ObjectPipeline:
         elif self.backend == "hsv":
             detections = self._process_hsv(frame_bgr)
         else:
-            padded, transform = letterbox(frame_bgr, self.input_size)
-            self._rgb_packer.pack(padded)
+            if preprocess:
+                transform = self._cuda_transform
+            else:
+                padded, transform = letterbox(frame_bgr, self.input_size)
+                self._rgb_packer.pack(padded)
             prepared = time.perf_counter()
             def decode(outputs):
                 if self.task == "segment":
@@ -421,8 +458,13 @@ class ObjectPipeline:
                                           mask_threshold=self.mask_threshold, allowed_class_ids=self.allowed_class_ids)
             if self.backend == "tensorrt":
                 # Decode while the engine lock protects its reusable pinned outputs.
-                detections = self._model.infer(self._tensor, decoder=decode)
+                if preprocess:
+                    detections = self._model.infer(frame_bgr, decoder=decode, preprocess=True)
+                else:
+                    detections = self._model.infer(self._tensor, decoder=decode)
                 self.last_timings = {"preprocess_ms": (prepared - started) * 1000, **self._model.last_timings}
+                if preprocess:
+                    self.last_timings["cuda_preprocess"] = True
             else:
                 self._model.setInput(self._tensor)
                 output = (self._model.forward(self._model.getUnconnectedOutLayersNames())
@@ -482,6 +524,8 @@ class ObjectPipeline:
         if self._kernel is not None:
             mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self._kernel)
             mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self._kernel)
+        if self.config.get("split_round_blobs") is True:
+            return self._round_peaks(mask)
         _count, _components, stats, _centers = cv2.connectedComponentsWithStats(mask, connectivity=8)
         height, width = frame_bgr.shape[:2]
         detections = []
@@ -493,6 +537,43 @@ class ObjectPipeline:
                 detections.append(result)
         detections.sort(key=lambda detection: detection["area_fraction"], reverse=True)
         return detections[:self.max_detections]
+
+    def _round_peaks(self, mask):
+        # Separate touching yellow discs by peaks of the inscribed radius. A plain
+        # connected component would count an entire pile as one oversized ball.
+        h, w = mask.shape
+        distance = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+        min_radius = max(3., math.sqrt(self.min_area_px / math.pi))
+        peaks = ((distance >= min_radius) & (distance == cv2.dilate(
+            distance, np.ones((7, 7), np.uint8)))).astype(np.uint8)
+        count, _, stats, centers = cv2.connectedComponentsWithStats(peaks)
+        if count > 512:
+            return []
+        candidates = []
+        for stats_row, (u, v) in zip(stats[1:], centers[1:]):
+            radius = float(distance[round(v), round(u)])
+            if (radius < min_radius or radius > .32*min(w,h)
+                    or max(stats_row[2:4]) > radius):
+                continue
+            candidates.append((radius, float(u), float(v)))
+        kept, detections = [], []
+        for radius, x, y in sorted(candidates, reverse=True):
+            if any(math.hypot(x-u,y-v) < .80*(r+radius) for r,u,v in kept):
+                continue
+            x0, y0 = max(0, round(x-radius)), max(0, round(y-radius))
+            x1, y1 = min(w, round(x+radius)), min(h, round(y+radius))
+            roi = mask[y0:y1, x0:x1]
+            fill = cv2.countNonZero(roi) / roi.size
+            # Reject a flat solid yellow panel. Balls can touch at the perimeter.
+            if not .55 <= fill <= .97:
+                continue
+            item = _detection(0, self.label, fill, [x0,y0,x1,y1], w,h)
+            item["confidence_kind"] = "color_fill_fraction"
+            detections.append(item)
+            kept.append((radius,x,y))
+            if len(kept) >= self.max_detections:
+                break
+        return detections
 
     def close(self) -> None:
         if self.backend == "tensorrt" and self._model is not None:

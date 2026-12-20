@@ -8,6 +8,12 @@ dist/
 .env
 .env.*
 config/local.yaml
+config/brio-local.yaml
+config/both-*.yaml
+config/fuel-trt.yaml
+config/fuel-color.yaml
+config/tags.yaml
+.DS_Store
 calibration/*.json
 !calibration/example.json
 models/*

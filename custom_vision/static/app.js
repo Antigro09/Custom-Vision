@@ -1,6 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const state = {config: null, selected: null, token: '', writable: false, devices: [], modes: [], controls: [], status: {}, imageURL: null, previewBusy: false, busy: false};
+const state = {config: null, selected: null, token: '', writable: false, devices: [], modes: [], controls: [], status: {}, timings: {}, imageURL: null, previewBusy: false, busy: false};
 const n = (id) => Number($(id).value);
 const value = (id, v) => { $(id).value = v ?? ''; };
 const selectedPipeline = () => state.config?.pipelines?.find(p => p.name === state.selected);
@@ -45,7 +45,7 @@ function hideFrame() {
 }
 function deviceForSource(source) {
   const normalized = typeof source === 'number' ? `/dev/video${source}` : source;
-  return state.devices.find(d => d.source === normalized);
+  return state.devices.find(d => d.source === normalized || d.aliases?.includes(normalized));
 }
 function populateModes(device, camera) {
   const select = $('capture-mode'); select.replaceChildren();
@@ -82,6 +82,128 @@ function populateControls(device, saved) {
     root.append(label);
   }
 }
+// Live exposure belongs to the physical camera, shared by both pipeline tabs.
+// Keep its readback separate from pending edits in the settings form.
+const exposure = {reading: null, endpoint: '', checking: false, writing: false, next: 0, revision: 0};
+function exposureEndpoint() {
+  const cam = selectedPipeline()?.camera, live = state.status[state.selected];
+  if (!cam || !state.writable || cam.stereo || cam.capture_correction_verified ||
+      !live?.connected || live.input_kind !== 'camera' || !live.boot_id ||
+      String(cam.source) !== $('camera-source').value || cam.backend === 'gstreamer') return '';
+  const controls = deviceForSource(cam.source)?.controls || [];
+  if (!controls.some(c => ['exposure_time_absolute','exposure_absolute'].includes(c.name))) return '';
+  return '/api/exposure/' + encodeURIComponent(state.selected);
+}
+function syncExposure(data) {
+  // Another tab may have adjusted this shared camera since setup was loaded.
+  if (!data.configured) return;
+  for (const p of state.config.pipelines) {
+    if (!data.pipelines.includes(p.name)) continue;
+    const controls = p.camera.controls ||= {};
+    for (const key of [data.mode_key, data.time_key]) {
+      if (key in data.configured) controls[key] = data.configured[key];
+      else delete controls[key];
+    }
+  }
+}
+function showExposure(data) {
+  const auto = $('exposure-auto'), range = $('exposure-range'), ms = $('exposure-ms');
+  exposure.reading = data;
+  $('exposure-panel').hidden = false;
+  auto.checked = data.auto;
+  auto.disabled = exposure.writing || state.busy;
+  for (const el of [range, ms]) {
+    el.disabled = auto.disabled || data.auto;
+    const factor = el === ms ? 10 : 1;
+    el.min = data.min / factor;
+    el.max = data.max / factor;
+    el.step = data.step / factor;
+    el.value = data.ticks / factor;
+  }
+  $('exposure-limits').textContent = (data.min / 10).toFixed(1) + ' – ' + (data.max / 10).toFixed(1) + ' ms';
+  $('exposure-scope').textContent = data.pipelines.length > 1 ? 'Shared by ' + data.pipelines.length + ' pipelines' : 'Live camera';
+  for (const {name, element} of state.controls) {
+    if ([data.mode_key, data.time_key].includes(name) && element.parentElement) {
+      element.parentElement.hidden = true;
+      element.disabled = true;
+    }
+  }
+}
+function resetExposure() {
+  exposure.revision++;
+  exposure.reading = null;
+  exposure.endpoint = '';
+  exposure.next = 0;
+  $('exposure-panel').hidden = true;
+  $('exposure-message').textContent = '';
+}
+async function readExposure() {
+  const url = exposureEndpoint();
+  if (!url) { if (exposure.endpoint) resetExposure(); return; }
+  if (url !== exposure.endpoint) { resetExposure(); exposure.endpoint = url; }
+  if (document.hidden || exposure.checking || exposure.writing || state.busy ||
+      Date.now() < exposure.next || [$('exposure-ms'), $('exposure-range')].includes(document.activeElement)) return;
+  exposure.checking = true;
+  exposure.next = Date.now() + 1500;
+  const revision = exposure.revision;
+  try {
+    const data = await request(url);
+    if (revision === exposure.revision && url === exposureEndpoint() && !exposure.writing && !state.busy &&
+        ![$('exposure-ms'), $('exposure-range')].includes(document.activeElement)) {
+      syncExposure(data);
+      if ($('exposure-auto').disabled && !exposure.writing) $('exposure-message').textContent = '';
+      showExposure(data);
+    }
+  } catch (err) {
+    if (revision === exposure.revision) {
+      exposure.next = Date.now() + 5000;
+      $('exposure-message').textContent = err.message;
+      $('exposure-auto').disabled = $('exposure-range').disabled = $('exposure-ms').disabled = true;
+    }
+  } finally { exposure.checking = false; }
+}
+async function setExposure(auto, ticks) {
+  const url = exposureEndpoint(), old = exposure.reading;
+  if (!old || !url || url !== exposure.endpoint || exposure.writing || state.busy) return;
+  const message = $('exposure-message');
+  const body = {auto, boot_id: state.status[state.selected].boot_id};
+  if (!auto) body.ticks = ticks;
+  const revision = ++exposure.revision;
+  exposure.writing = true;
+  $('exposure-auto').disabled = $('exposure-range').disabled = $('exposure-ms').disabled = true;
+  $('save').disabled = $('refresh').disabled = true;
+  message.textContent = 'Applying…';
+  try {
+    const result = await request(url, body);
+    syncExposure(result);
+    if (revision === exposure.revision) {
+      exposure.reading = result;
+      message.textContent = result.auto ? 'Auto saved' : 'Saved ' + (result.ticks / 10).toFixed(1) + ' ms';
+    }
+  } catch (err) {
+    if (revision === exposure.revision) message.textContent = err.message;
+  } finally {
+    exposure.writing = false;
+    exposure.next = 0;
+    if (revision === exposure.revision) showExposure(exposure.reading);
+    setBusy(state.busy);
+  }
+}
+$('exposure-auto').onchange = event => {
+  const r = exposure.reading;
+  if (r) setExposure(event.target.checked, Math.max(r.min, Math.min(r.max, r.ticks)));
+};
+$('exposure-range').oninput = event => {
+  value('exposure-ms', Number(event.target.value) / 10);
+  $('exposure-message').textContent = 'Release to apply';
+};
+$('exposure-range').onchange = event => setExposure(false, Number(event.target.value));
+$('exposure-ms').onchange = event => {
+  if (event.target.value && event.target.reportValidity()) setExposure(false, Math.round(Number(event.target.value) * 10));
+  else if (exposure.reading) showExposure(exposure.reading);
+};
+$('exposure-ms').onkeydown = event => { if (event.key === 'Enter') event.target.blur(); };
+
 function updateMountInputs() {
   for (const id of ['mount-x','mount-y','mount-z','mount-roll','mount-pitch','mount-yaw']) $(id).disabled = !$('mount-measured').checked;
 }
@@ -105,6 +227,7 @@ function updateObjectBackend() {
 }
 $('object-backend').onchange = updateObjectBackend;
 function populatePipeline() {
+  resetExposure();
   const pipeline = selectedPipeline(); if (!pipeline) return;
   const camera = pipeline.camera || {}, tags = pipeline.settings || {}, mount = pipeline.robot_to_camera || {};
   const isObject = pipeline.type !== 'apriltag', geometry = pipeline.geometry || {};
@@ -190,9 +313,31 @@ function collectSettings() {
     if (element.value === '') delete controls[name]; else controls[name] = Number(element.value);
   }
   p.camera.controls = controls;
+  // One shared reader has one USB source, capture mode and set of controls.
+  // Match the original source so selecting a replacement moves both tabs.
+  const previous = selectedPipeline().camera;
+  if (config.parallel_pair && previous && !previous.stereo) {
+    for (const other of config.pipelines) {
+      if (other !== p && other.camera && !other.camera.stereo &&
+          String(other.camera.source) === String(previous.source)) {
+        for (const key of ['source', 'backend', 'fourcc', 'width', 'height', 'fps']) {
+          if (key in p.camera) other.camera[key] = p.camera[key];
+        }
+        other.camera.controls = {...controls};
+      }
+    }
+  }
+  if (p.type === 'apriltag' && $('tag-backend').value !== 'pupil') {
+    delete p.settings?.batch_pose;
+    delete p.settings?.recover_tags;
+    delete p.settings?.optimized_pupil;
+  }
   if (p.type === 'apriltag') p.settings = {...p.settings, mode: $('tag-mode').value, backend: $('tag-backend').value, detector_device: $('tag-device').value || 'cpu', pose_device: $('pose-device').value || 'cpu', tag_size_m: n('tag-size'), threads: n('tag-threads'), quad_decimate: n('tag-decimate'), min_decision_margin: n('tag-margin'), multitag: $('multitag').checked};
   else {
     p.settings = {...p.settings, backend: $('object-backend').value, max_detections: n('object-limit')};
+    if (p.settings.cuda_preprocess && (p.settings.backend !== 'tensorrt' || n('object-width') !== 512 || n('object-height') !== 512)) {
+      delete p.settings.cuda_preprocess;
+    }
     if (['tensorrt', 'opencv_onnx'].includes(p.settings.backend)) Object.assign(p.settings, {
       task: $('object-task').value, output_format: $('object-format').value,
       model_path: $('object-model').value.trim(),
@@ -218,14 +363,14 @@ function applyMessage(result) {
   return result.message || (result.restart_required ? 'Saved. A runtime restart is required before these settings take effect.' : 'Settings accepted. Camera reconfiguration may briefly interrupt frames; check pipeline health below.');
 }
 $('settings-form').addEventListener('submit', async event => {
-  event.preventDefault(); if (!state.writable || state.busy) return;
+  event.preventDefault(); if (!state.writable || state.busy || exposure.writing) return;
   setBusy(true); notice('Validating and applying configuration…');
   try { const result = await request('/api/config', collectSettings()); await loadConfiguration(); notice(applyMessage(result)); }
   catch (error) { notice(error.message, true); }
   finally { setBusy(false); }
 });
 async function upload(input, kind) {
-  const file = input.files[0]; if (!file || state.busy) return;
+  const file = input.files[0]; if (!file || state.busy || exposure.writing) return;
   if (file.size > 1000000) { notice('JSON upload is too large. Maximum file size is 1 MB.', true); return; }
   setBusy(true); notice(`Validating ${kind}…`);
   try {
@@ -237,12 +382,19 @@ async function upload(input, kind) {
 }
 $('calibration-upload').addEventListener('change', event => upload(event.target, 'calibration'));
 $('field-upload').addEventListener('change', event => upload(event.target, 'field layout'));
-$('refresh').onclick = async () => { try { notice(''); await loadConfiguration(); } catch (error) { notice(error.message, true); } };
+$('refresh').onclick = async () => {
+  if (state.busy || exposure.writing) return;
+  setBusy(true);
+  try { notice(''); await loadConfiguration(); }
+  catch (error) { notice(error.message, true); }
+  finally { setBusy(false); }
+};
 $('device-select').onchange = () => {
   const d = state.devices.find(d => d.source === $('device-select').value); if (!d) return;
-  value('camera-source', d.source); populateModes(d, selectedPipeline()?.camera || {}); populateControls(d, {});
+  resetExposure();
+  value('camera-source', d.aliases?.[0] || d.source); populateModes(d, selectedPipeline()?.camera || {}); populateControls(d, {});
 };
-$('camera-source').onchange = () => { const d = deviceForSource(/^\d+$/.test($('camera-source').value) ? Number($('camera-source').value) : $('camera-source').value); populateModes(d, selectedPipeline()?.camera || {}); populateControls(d, {}); };
+$('camera-source').onchange = () => { resetExposure(); const d = deviceForSource(/^\d+$/.test($('camera-source').value) ? Number($('camera-source').value) : $('camera-source').value); populateModes(d, selectedPipeline()?.camera || {}); populateControls(d, {}); };
 function updateStatus() {
   const status = state.status[state.selected];
   const connected = status?.connected === true;
@@ -263,12 +415,23 @@ function updateStatus() {
   const fpsText = fps === null ? '—' : fps.toFixed(1);
   $('processing-fps').textContent = connected ? fpsText : '0.0';
   const ms = x => Number.isFinite(x) && x >= 0 ? x.toFixed(2) : '—';
+  const windowStats = connected && state.timings[state.selected];
+  $('timing-window').hidden = !windowStats;
+  if (windowStats) {
+    const fpsLimit = selectedPipeline()?.camera?.fps;
+    $('timing-label').textContent = 'Last ' + windowStats.seconds.toFixed(1) + ' s · ' + windowStats.samples + ' frames · ms';
+    $('timing-median').textContent = windowStats.median_ms.toFixed(1);
+    $('timing-p95').textContent = windowStats.p95_ms.toFixed(1);
+    $('timing-max').textContent = windowStats.max_ms.toFixed(1);
+    $('timing-note').textContent = (fpsLimit ? (1000 / fpsLimit).toFixed(1) + ' ms between frames at ' + fpsLimit + ' FPS · ' : '') +
+      windowStats.skipped + ' skipped by reader';
+  }
   let stageTimings = 'Awaiting data';
   if (connected) {
     if (isObject) {
       const times = status.inference_timings || {};
       stageTimings = ['tensorrt', 'opencv_onnx'].includes(backend)
-        ? `Preprocess ${ms(times.preprocess_ms)} ms · inference ${ms(times.inference_ms)} ms · decode ${ms(times.decode_ms)} ms`
+        ? (times.cuda_preprocess ? `GPU prep + inference ${ms(times.inference_ms)} ms · decode ${ms(times.decode_ms)} ms` : `Preprocess ${ms(times.preprocess_ms)} ms · inference ${ms(times.inference_ms)} ms · decode ${ms(times.decode_ms)} ms`)
         : `Detect ${ms(status.detector_ms)} ms`;
       stageTimings += ` · geometry ${ms(status.localization_ms)} ms`;
     } else {
@@ -323,15 +486,19 @@ function updateStatus() {
 async function pollStatus() {
   try {
     const field = globalThis.CVFieldDashboard;
-    const view = await request(field ? '/api/field-view' : '/api/status');
+    const view = await request(field ? '/api/field-view?timings=1' : '/api/status');
+    state.timings = view.timings || {};
     state.status = field ? (view.results || {}) : view;
+    if (!state.config?.pipelines?.length) await loadConfiguration();
     field?.updateLive(view);
+    readExposure();
     $('connection').textContent = 'Connected'; $('connection').className = 'badge live'; updateStatus();
   }
-  catch (_) { $('connection').textContent = 'Unavailable'; $('connection').className = 'badge error'; state.status = {}; globalThis.CVFieldDashboard?.markDisconnected(); updateStatus(); }
+  catch (_) { $('connection').textContent = 'Unavailable'; $('connection').className = 'badge error'; state.status = {}; state.timings = {}; resetExposure(); globalThis.CVFieldDashboard?.markDisconnected(); updateStatus(); }
   finally { setTimeout(pollStatus, document.hidden ? 2000 : 500); }
 }
 async function pollPreview() {
+  const started = Date.now();
   const pipeline = state.selected;
   if (!document.hidden && pipeline && state.status[pipeline]?.connected && !state.previewBusy) {
     state.previewBusy = true;
@@ -348,7 +515,9 @@ async function pollPreview() {
     finally { state.previewBusy = false; }
   }
   const fps = selectedPipeline()?.preview?.stream_fps || state.config?.dashboard?.stream_fps || 10;
-  setTimeout(pollPreview, document.hidden ? 1500 : 1000 / Math.min(30, Math.max(1, fps)));
+  const period = 1000 / Math.min(30, Math.max(1, fps));
+  $('preview-rate').textContent = 'Preview limit ' + fps + ' FPS';
+  setTimeout(pollPreview, document.hidden ? 1500 : Math.max(4, period - (Date.now() - started)));
 }
 $('host').textContent = location.host;
 loadConfiguration().catch(error => notice(error.message, true));

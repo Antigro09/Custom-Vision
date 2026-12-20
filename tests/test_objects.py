@@ -360,3 +360,25 @@ def test_rgb_packer_matches_letterboxed_noncontiguous_color_input(dtype):
         np.testing.assert_allclose(output, expected, rtol=0, atol=6e-8)
     assert transform.pad_top > 0
     assert np.allclose(output[0, :, 0, 0], 114 / 255, atol=2e-4)
+
+
+@pytest.mark.parametrize("dtype", [np.float16, np.float32])
+def test_single_class_fast_path_matches_multiclass_decoding(dtype):
+    _, tx = letterbox(np.zeros((720, 1280, 3), np.uint8), 512)
+    rng = np.random.default_rng(1086)
+    for count in (0, 1, 2, 32, 256):
+        raw = rng.uniform(0, 1, (1, 5, count)).astype(dtype)
+        raw[:, :4] *= 512
+        if count:
+            raw[0, 4, 0] = .5
+        if count > 1:
+            raw[0, 2, -1] = np.nan
+        extra = np.concatenate([raw, np.zeros((1, 1, count), dtype)], axis=1)
+        for cutoff in (0, .5, 1.):
+            one = decode_yolo_output(raw, ["fuel"], tx, cutoff, max_detections=12)
+            two = decode_yolo_output(extra, ["fuel", "unused"], tx, cutoff, max_detections=12)
+            assert one == two
+    # Reject invalid probabilities even if all of them are below threshold.
+    invalid = np.array([[[123], [32], [10], [10], [-.01]]], dtype)
+    with pytest.raises(ValueError, match="probabilities"):
+        decode_yolo_output(invalid, ["fuel"], tx, .5)

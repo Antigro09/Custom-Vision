@@ -1,5 +1,7 @@
 """Low-latency AprilTag workers, asynchronous browser controls and NT4 publication."""
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import signal
 import threading
@@ -21,6 +23,22 @@ LOG = logging.getLogger('custom_vision')
 
 
 def open_camera(settings):
+    if "stereo" in settings:
+        from .stereo import DualCapture, is_dual, validate_transport
+        validate_transport(settings)
+        stereo = settings["stereo"]
+        if is_dual(stereo):
+            left = _open_one(settings, device_clock=True)
+            try:
+                right = _open_one(dict(settings, source=stereo["right_source"]), device_clock=True)
+            except Exception:
+                left.release()
+                raise
+            return DualCapture(left, right, stereo["max_skew_ms"])
+    return _open_one(settings)
+
+
+def _open_one(settings, *, device_clock=False):
     source=settings['source']
     backend=settings.get('backend','auto')
     api={'auto':cv2.CAP_ANY,'v4l2':cv2.CAP_V4L2,'gstreamer':cv2.CAP_GSTREAMER}.get(backend)
@@ -42,12 +60,22 @@ def open_camera(settings):
         cap.set(cv2.CAP_PROP_FRAME_WIDTH,settings['width'])
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT,settings['height'])
         cap.set(cv2.CAP_PROP_FPS,settings['fps'])
-        cap.set(cv2.CAP_PROP_BUFFERSIZE,1)
+        # With a single V4L2 slot, UVC can miss the next frame while OpenCV
+        # decodes MJPEG. A second slot lets USB fill it during decode. The
+        # application handoff remains latest-only, never a FIFO of images.
+        buffers = settings.get("v4l2_buffers", 1)
+        if not cap.set(cv2.CAP_PROP_BUFFERSIZE, buffers) and buffers != 1:
+            LOG.warning("Camera %s declined %d driver buffers", source, buffers)
+        if settings.get("mjpeg_grayscale"):
+            from .camera import GrayMjpeg
+            if not cap.set(cv2.CAP_PROP_CONVERT_RGB, 0):
+                LOG.warning("Driver lacks raw MJPEG delivery, using standard grayscale conversion")
+            cap = GrayMjpeg(cap, settings["width"], settings["height"])
         if settings.get('controls'):
             from .device_controls import apply_controls
             apply_controls(source,settings['controls'])
         if isinstance(source,int) or str(source).startswith('/dev/') or backend=='gstreamer':
-            return LatestFrameCapture(cap)
+            return LatestFrameCapture(cap, device_clock=True) if device_clock else LatestFrameCapture(cap)
         return cap
     except Exception:
         cap.release()
@@ -80,8 +108,17 @@ def make_detector(cfg, config):
     from .objects import ObjectPipeline
     from .object_geometry import ObjectGeometry
     geometry=ObjectGeometry(cfg.get('geometry',{}),cfg.get('calibration_data'),cfg.get('robot_to_camera'))
-    detector=ObjectPipeline(cfg['settings'],cfg.get('calibration_data'))
+    if "stereo" in cfg.get("camera", {}) and cfg.get("pickup", {}).get("mode") != "pixels":
+        geometry.configure_stereo(cfg["camera"])
+    watch = None
+    if cfg.get("pickup", {}).get("mode") == "metric":
+        from .pickup import DepthWatch
+        watch = DepthWatch(cfg)
+    options = {"camera": cfg.get("camera")} if cfg["settings"].get("cuda_preprocess") else {}
+    detector=ObjectPipeline(cfg['settings'],cfg.get('calibration_data'), **options)
     detector.geometry=geometry
+    if watch is not None:
+        detector.depth_watch = watch
     return detector
 
 
@@ -119,6 +156,21 @@ def draw_detections(frame,detections):
     return annotate(frame,detections)
 
 
+def processed_fps(state, finished):
+    """Rate of completed frames over the last second, independent of preview polling."""
+    times = state.get("completion_times")
+    if times is None:
+        times = state["completion_times"] = deque(maxlen=256)
+    if state.get("failed") or (times and finished < times[-1]):
+        times.clear()
+    times.append(finished)
+    # Retain a boundary sample so a stall is included in the next interval.
+    while len(times) > 2 and times[1] <= finished - 1:
+        times.popleft()
+    elapsed = finished - times[0]
+    return (len(times) - 1) / elapsed if elapsed > 0 else 0.
+
+
 class Runtime:
     def __init__(self,config,*,stdout=False,max_frames=0,config_path=None):
         cv2.setNumThreads(1)  # Two camera workers own their detector thread budgets.
@@ -134,6 +186,9 @@ class Runtime:
         self.lock=threading.RLock()
         self.states={}
         self.revisions={}
+        self.bindings={}
+        self.java_sources={}
+        self.java_metadata={}
         self.groups={}
         for cfg in config['pipelines']:
             if not cfg.get('enabled',True): continue
@@ -145,11 +200,26 @@ class Runtime:
             self.groups.setdefault(source,[]).append((cfg,detector))
             self.states[cfg['name']]={'last_frame':time.monotonic(),'frame_id':0,'failed':False,'fps':0.,'last_publish':0.}
             self.revisions[cfg['name']]=geometry_revisions(cfg,config)
+            if config["networktables"].get("java_stream"):
+                from .practice import signature
+                # Physical inputs shared by several pipelines get only one vote.
+                self.java_sources[cfg["name"]] = signature(self.boot_id + ":" + source)
+            if "pickup" in cfg or config.get("device_role") == "orange_pi_5_tags" or (
+                    cfg["name"] in self.java_sources and cfg["type"] == "apriltag"):
+                from .practice import binding
+                self.bindings[cfg['name']] = binding(cfg, self.revisions[cfg['name']])
+            if cfg["name"] in self.java_sources:
+                from .java_stream import camera_info
+                name = cfg["name"]
+                self.java_metadata[name] = camera_info(cfg, self.revisions[name], self.boot_id,
+                                                        self.java_sources[name], self.bindings.get(name, 0))
         self.publisher=Publisher(config['networktables'],stdout=stdout)
+        if config.get("device_role") == "orange_pi_5_tags" and len(self.groups) > 1:
+            self.publisher.group_tag_cameras(len(self.groups))
         self.controller=None
         if config_path:
             from .control import RuntimeController
-            self.controller=RuntimeController(config_path,self.request_restart,validate_runtime)
+            self.controller=RuntimeController(config_path,self.request_restart,validate_runtime,live_config=config)
         self.dashboard=Dashboard(config['dashboard'],controller=self.controller) if config['dashboard'].get('enabled') else None
         if self.dashboard:
             self.dashboard.set_field_geometry(config.get('field_layout_data'),
@@ -241,91 +311,163 @@ class Runtime:
             else:
                 state.update(last_frame=captured,frame_id=frame_id,failed=False,last_publish=now if processed_at is None else processed_at,
                              fps=payload.get('fps',0.))
+            binding_id = getattr(self, "bindings", {}).get(cfg["name"], 0)
+            if self.config.get("device_role") == "orange_pi_5_tags":
+                payload["_practice_tag"] = binding_id
+            if "pickup" in cfg:
+                depth = payload.pop("_depth", None)
+                payload["_pickup"] = dict(cfg["pickup"], revision=binding_id)
+                if depth is not None:
+                    payload["_pickup"]["depth"] = depth
+            if cfg["name"] in getattr(self, "java_sources", {}):
+                payload["_java"] = (binding_id, self.java_sources[cfg["name"]])
+                payload["_camera_info"] = self.java_metadata[cfg["name"]]
             self.publisher.publish(payload)
             if self.dashboard: self.dashboard.update(payload,frame)
+
+    def _process_pipeline(self, pipeline, frame, frame_id, captured, dropped_frames,
+                          geometry_capture, pair=None, watch=None, depth_pool=None):
+        """Process one observation. Each detector has just one in-flight call."""
+        if self.stop.is_set():
+            return
+        cfg, detector = pipeline
+        max_age = self.config.get('max_frame_age_ms', 500)
+        started=time.monotonic()
+        try:
+            # A previous pipeline on this camera (or capture delay)
+            # may have already consumed the entire freshness budget.
+            # Do not enqueue inference that can only be discarded.
+            if (started-captured)*1000>max_age:
+                if hasattr(detector,'geometry'): detector.geometry.reset()
+                with self.lock:
+                    self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
+                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
+                return
+            # Stereo cameras have exactly one owning pipeline. No backlog, and no
+            # previous frame's clearance can be paired with a new detection.
+            depth_job = depth_pool.submit(watch.observe,pair) if depth_pool else None
+            try:
+                detections=detector.process(frame)
+            except BaseException:
+                if depth_job is not None:
+                    depth_job.result()
+                raise
+            detector_end=time.monotonic()
+            extras={}
+            # Localization may invoke a pose-only fallback on
+            # this detector. Snapshot frame timing before that
+            # call can overwrite the detector's last timings.
+            native_timings=getattr(detector,'last_timings',{})
+            if cfg['type']=='apriltag':
+                attempted=any(d.get('pose_attempted',d.get('pose_valid',False)) for d in detections)
+                extras['pose_device']=cfg['settings'].get('pose_device','cpu') if attempted else 'none'
+            if getattr(detector,'poi',None) is not None:
+                extras['poi']=detector.poi.process(detections,frame.shape,captured)
+            if hasattr(detector,'localization'):
+                enrichment=detector.localization.enrich(detections,frame.shape)
+                detections=enrichment['detections']
+                extras['localization']=enrichment['localization']
+                fallback=enrichment['localization'].get('single_tag_fallback',{})
+                devices=set(fallback.get('devices',[]))
+                if extras.get('pose_device') in ('cpu','cuda'):
+                    devices.add(extras['pose_device'])
+                extras['pose_device']=next(iter(devices)) if len(devices)==1 else 'mixed' if devices else 'none'
+                if 'pose_ms' in native_timings:
+                    extras['single_tag_pose_ms']=native_timings['pose_ms']+fallback.get('pose_ms',0.)
+            if hasattr(detector,'geometry'):
+                previous_capture=geometry_capture.get(cfg['name'])
+                if previous_capture is not None and (captured-previous_capture)*1000>max_age:
+                    detector.geometry.reset()
+                try:
+                    if (detector_end-captured)*1000 <= max_age:
+                        enrichment = detector.geometry.enrich(
+                            detections, frame.shape, captured, **({"pair": pair} if pair else {}))
+                        detections=enrichment['detections']
+                        extras['objects']=enrichment['objects']
+                        if watch is not None and depth_job is None:
+                            extras["_depth"] = watch.observe(pair)
+                finally:
+                    if depth_job is not None:
+                        extras["_depth"] = depth_job.result()
+                if watch is not None:
+                    extras['depth_ms'] = getattr(watch,'last_ms',0.)
+                    if getattr(watch, "motion", None) is not None:
+                        extras["_motion"] = watch.last_motion
+                        extras["vo_status"] = watch.motion.status
+                        extras["vo_ms"] = watch.motion.cost_ms
+
+                geometry_capture[cfg['name']]=captured
+                extras['inference_timings']=getattr(detector,'last_timings',{})
+            finished=time.monotonic()
+            with self.lock:
+                state=self.states[cfg['name']]
+                fps=processed_fps(state, finished)
+            extras.update(frame_size=[frame.shape[1],frame.shape[0]],processing_ms=(finished-started)*1000,detector_ms=(detector_end-started)*1000,
+                          localization_ms=(finished-detector_end)*1000,queue_ms=max(0.,(started-captured)*1000),
+                          fps=fps,dropped_frames=dropped_frames,
+                          native_timings=native_timings)
+            if (finished-captured)*1000>max_age:
+                if hasattr(detector,'geometry'): detector.geometry.reset()
+                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
+            else:
+                self.emit(cfg,frame_id,captured,detections,frame=frame,extras=extras,processed_at=finished)
+        except Exception as exc:
+            self.had_error=True
+            if hasattr(detector,'geometry'): detector.geometry.reset()
+            LOG.exception('Pipeline %s failed',cfg['name'])
+            with self.lock: self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
+            self.emit(cfg,frame_id,captured,[],error=str(exc))
 
     def camera_worker(self,group):
         cap=None
         count=frame_id=0
         geometry_capture={}
-        max_age=self.config.get('max_frame_age_ms',500)
+        camera = group[0][0]["camera"]
+        if "stereo" in camera:
+            from .stereo import Rectifier, split_pair
+            rectifier = (None if group[0][0].get("pickup", {}).get("mode") == "pixels"
+                         else Rectifier(group[0][0]["calibration_data"], camera))
+        tag_pool = None
+        if self.config.get("parallel_pair") and len(group) == 2 and "stereo" not in camera:
+            tags = next((p for p in group if p[0]["type"] == "apriltag"
+                         and p[0]["settings"].get("backend", "pupil") == "pupil"), None)
+            objects = next((p for p in group if p[0]["type"] == "object"
+                            and p[0]["settings"].get("backend") == "tensorrt"), None)
+            if tags and objects:
+                tag_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="shared-tags")
+        watch = getattr(group[0][1],"depth_watch",None)
+        depth_pool = (ThreadPoolExecutor(max_workers=1,thread_name_prefix="stereo-depth")
+                      if watch is not None and watch.overlap else None)
         try:
             while not self.stop.is_set() and (not self.max_frames or count<self.max_frames):
                 try:
-                    if cap is None: cap=open_camera(group[0][0]['camera'])
+                    if cap is None:
+                        if getattr(watch, "motion", None) is not None:
+                            watch.motion.reset()
+                        cap=open_camera(group[0][0]['camera'])
                     ok,frame=cap.read()
                     captured=getattr(cap,'last_capture_monotonic',time.monotonic())
                     if self.stop.is_set(): break
                     if not ok or frame is None: raise RuntimeError('Camera read failed or input video reached its end')
-                    if count==0: LOG.info('Camera %s delivering %dx%d',group[0][0]['camera']['source'],frame.shape[1],frame.shape[0])
-                    for cfg,detector in group:
-                        if self.stop.is_set(): break
-                        started=time.monotonic()
+                    pair = None
+                    if "stereo" in camera:
+                        pair = split_pair(frame, captured, camera)
+                        if rectifier is not None:
+                            pair = rectifier(pair)
+                        frame = pair.left
+                    if count==0: LOG.info('Camera %s delivering %dx%d',camera['source'],frame.shape[1],frame.shape[0])
+                    args = (frame, frame_id, captured, getattr(cap, "dropped_frames", 0), geometry_capture)
+                    if tag_pool is None:
+                        for pipeline in group:
+                            self._process_pipeline(pipeline, *args, pair, watch, depth_pool)
+                    else:
+                        # Share the decoded image read-only. Publish independently,
+                        # but join before the next read, even on error or reload.
+                        tag_job = tag_pool.submit(self._process_pipeline, tags, *args)
                         try:
-                            # A previous pipeline on this camera (or capture delay)
-                            # may have already consumed the entire freshness budget.
-                            # Do not enqueue inference that can only be discarded.
-                            if (started-captured)*1000>max_age:
-                                if hasattr(detector,'geometry'): detector.geometry.reset()
-                                with self.lock:
-                                    self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
-                                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
-                                continue
-                            detections=detector.process(frame)
-                            detector_end=time.monotonic()
-                            extras={}
-                            # Localization may invoke a pose-only fallback on
-                            # this detector. Snapshot frame timing before that
-                            # call can overwrite the detector's last timings.
-                            native_timings=getattr(detector,'last_timings',{})
-                            if cfg['type']=='apriltag':
-                                attempted=any(d.get('pose_attempted',d.get('pose_valid',False)) for d in detections)
-                                extras['pose_device']=cfg['settings'].get('pose_device','cpu') if attempted else 'none'
-                            if getattr(detector,'poi',None) is not None:
-                                extras['poi']=detector.poi.process(detections,frame.shape,captured)
-                            if hasattr(detector,'localization'):
-                                enrichment=detector.localization.enrich(detections,frame.shape)
-                                detections=enrichment['detections']
-                                extras['localization']=enrichment['localization']
-                                fallback=enrichment['localization'].get('single_tag_fallback',{})
-                                devices=set(fallback.get('devices',[]))
-                                if extras.get('pose_device') in ('cpu','cuda'):
-                                    devices.add(extras['pose_device'])
-                                extras['pose_device']=next(iter(devices)) if len(devices)==1 else 'mixed' if devices else 'none'
-                                if 'pose_ms' in native_timings:
-                                    extras['single_tag_pose_ms']=native_timings['pose_ms']+fallback.get('pose_ms',0.)
-                            if hasattr(detector,'geometry'):
-                                previous_capture=geometry_capture.get(cfg['name'])
-                                if previous_capture is not None and (captured-previous_capture)*1000>max_age:
-                                    detector.geometry.reset()
-                                if (detector_end-captured)*1000 <= max_age:
-                                    enrichment=detector.geometry.enrich(detections,frame.shape,captured)
-                                    detections=enrichment['detections']
-                                    extras['objects']=enrichment['objects']
-                                geometry_capture[cfg['name']]=captured
-                                extras['inference_timings']=getattr(detector,'last_timings',{})
-                            finished=time.monotonic()
-                            with self.lock:
-                                state=self.states[cfg['name']]
-                                interval=finished-state.get('last_publish',0)
-                                fps=1/interval if state.get('last_publish',0) and interval>0 else 0
-                                previous=state.get('fps',0)
-                                fps=1/(.2/fps+.8/previous) if previous and fps else fps
-                            extras.update(frame_size=[frame.shape[1],frame.shape[0]],processing_ms=(finished-started)*1000,detector_ms=(detector_end-started)*1000,
-                                          localization_ms=(finished-detector_end)*1000,queue_ms=max(0.,(started-captured)*1000),
-                                          fps=fps,dropped_frames=getattr(cap,'dropped_frames',0),
-                                          native_timings=native_timings)
-                            if (finished-captured)*1000>max_age:
-                                if hasattr(detector,'geometry'): detector.geometry.reset()
-                                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
-                            else:
-                                self.emit(cfg,frame_id,captured,detections,frame=frame,extras=extras,processed_at=finished)
-                        except Exception as exc:
-                            self.had_error=True
-                            if hasattr(detector,'geometry'): detector.geometry.reset()
-                            LOG.exception('Pipeline %s failed',cfg['name'])
-                            with self.lock: self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
-                            self.emit(cfg,frame_id,captured,[],error=str(exc))
+                            self._process_pipeline(objects, *args)
+                        finally:
+                            tag_job.result()
                     frame_id+=1
                     count+=1
                 except (RuntimeError,ValueError,TypeError,cv2.error,OSError) as exc:
@@ -340,6 +482,10 @@ class Runtime:
                     if self.max_frames: break
                     self.stop.wait(1.)
         finally:
+            if tag_pool is not None:
+                tag_pool.shutdown(wait=True)
+            if depth_pool is not None:
+                depth_pool.shutdown(wait=True,cancel_futures=True)
             if cap is not None: self.release_camera(cap)
 
     def run(self):

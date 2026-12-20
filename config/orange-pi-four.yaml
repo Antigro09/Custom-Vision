@@ -1,0 +1,149 @@
+# Optional four-USB template. Start one camera at a time. Replace the by-id
+# placeholders, intrinsics, mounts, layout and timing with measurements.
+# Each camera gets a capture worker and a one-thread native detector.
+device_role: orange_pi_5_tags
+networktables: {enabled: false, team: 1086, table: /CustomVision/home-orange-pi-tags, period_ms: 5, result_period_ms: 200, java_stream: true}
+max_frame_age_ms: 100
+field_layout: null
+dashboard: {enabled: false, host: 127.0.0.1, port: 5801, stream_fps: 4, stream_width: 480}
+pipelines:
+  - name: front_tags
+    type: apriltag
+    enabled: true
+    camera:
+      source: /dev/v4l/by-id/REPLACE_front-video-index0
+      backend: v4l2
+      fourcc: MJPG
+      mjpeg_grayscale: true
+      width: 800
+      height: 600
+      fps: 30
+      capture_latency_offset_ms: 0
+      capture_correction_verified: false
+      capture_correction_uncertainty_ms: null
+      controls: {}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: native
+      mode: 3d
+      detector_device: cpu
+      pose_device: cpu
+      preprocess: cpu
+      tag_family: tag36h11
+      tag_size_m: 0.1651
+      threads: 1
+      quad_decimate: 1.5
+      min_white_black_diff: 24
+      refine_edges: true
+      max_hamming: 0
+      multitag: true
+      always_single_tag: false
+      max_ambiguity: 0.2
+      max_reprojection_error_px: 3.0
+      min_decision_margin: 30
+  - name: left_tags
+    type: apriltag
+    enabled: true
+    camera:
+      source: /dev/v4l/by-id/REPLACE_left-video-index0
+      backend: v4l2
+      fourcc: MJPG
+      mjpeg_grayscale: true
+      width: 800
+      height: 600
+      fps: 30
+      capture_latency_offset_ms: 0
+      capture_correction_verified: false
+      capture_correction_uncertainty_ms: null
+      controls: {}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: native
+      mode: 3d
+      detector_device: cpu
+      pose_device: cpu
+      preprocess: cpu
+      tag_family: tag36h11
+      tag_size_m: 0.1651
+      threads: 1
+      quad_decimate: 1.5
+      min_white_black_diff: 24
+      refine_edges: true
+      max_hamming: 0
+      multitag: true
+      always_single_tag: false
+      max_ambiguity: 0.2
+      max_reprojection_error_px: 3.0
+      min_decision_margin: 30
+  - name: rear_tags
+    type: apriltag
+    enabled: true
+    camera:
+      source: /dev/v4l/by-id/REPLACE_rear-video-index0
+      backend: v4l2
+      fourcc: MJPG
+      mjpeg_grayscale: true
+      width: 800
+      height: 600
+      fps: 30
+      capture_latency_offset_ms: 0
+      capture_correction_verified: false
+      capture_correction_uncertainty_ms: null
+      controls: {}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: native
+      mode: 3d
+      detector_device: cpu
+      pose_device: cpu
+      preprocess: cpu
+      tag_family: tag36h11
+      tag_size_m: 0.1651
+      threads: 1
+      quad_decimate: 1.5
+      min_white_black_diff: 24
+      refine_edges: true
+      max_hamming: 0
+      multitag: true
+      always_single_tag: false
+      max_ambiguity: 0.2
+      max_reprojection_error_px: 3.0
+      min_decision_margin: 30
+  - name: right_tags
+    type: apriltag
+    enabled: true
+    camera:
+      source: /dev/v4l/by-id/REPLACE_right-video-index0
+      backend: v4l2
+      fourcc: MJPG
+      mjpeg_grayscale: true
+      width: 800
+      height: 600
+      fps: 30
+      capture_latency_offset_ms: 0
+      capture_correction_verified: false
+      capture_correction_uncertainty_ms: null
+      controls: {}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: native
+      mode: 3d
+      detector_device: cpu
+      pose_device: cpu
+      preprocess: cpu
+      tag_family: tag36h11
+      tag_size_m: 0.1651
+      threads: 1
+      quad_decimate: 1.5
+      min_white_black_diff: 24
+      refine_edges: true
+      max_hamming: 0
+      multitag: true
+      always_single_tag: false
+      max_ambiguity: 0.2
+      max_reprojection_error_px: 3.0
+      min_decision_margin: 30

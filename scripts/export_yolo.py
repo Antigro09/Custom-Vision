@@ -46,6 +46,34 @@ def validate_export_shapes(inputs, outputs, task, input_size):
         raise ValueError(f'Expected YOLO26 end-to-end [1,N,{6 + mask_channels}], N in1..300; got {outputs}')
 
 
+def limit_fuel_candidates(graph, limit):
+    """Keep the best raw fuel proposals on GPU, then apply bounded classwise NMS on host.
+
+    The one-to-many head used by validation is different from the NMS-free head.
+    For one class its raw channel 4 is the score. Gather returns [1,5,K] xywh+score.
+    """
+    import onnx
+    from onnx import helper, TensorProto as T
+    if type(limit) is not int or not 1 <= limit <= 300:
+        raise ValueError("Candidate limit must be in 1..300")
+    if len(graph.graph.output) != 1:
+        raise ValueError("Top-K fuel requires one detector output")
+    output = graph.graph.output[0]
+    shape = [d.dim_value for d in output.type.tensor_type.shape.dim]
+    if len(shape)!=3 or shape[:2]!=[1,5] or shape[2]<limit or output.type.tensor_type.elem_type!=T.FLOAT:
+        raise ValueError(f"Expected single-class FP32 raw [1,5,N], got {shape}")
+    raw = output.name
+    for key, value in [('fuel_channel',4), ('fuel_limit',limit), ('fuel_flat',-1)]:
+        graph.graph.initializer.append(helper.make_tensor(key,T.INT64,[1],[value]))
+    graph.graph.node.extend([
+        helper.make_node('Gather',[raw,'fuel_channel'],['fuel_logits'],axis=1),
+        helper.make_node('TopK',['fuel_logits','fuel_limit'],['fuel_scores','fuel_indices'],axis=2,largest=1,sorted=1),
+        helper.make_node('Reshape',['fuel_indices','fuel_flat'],['fuel_order']),
+        helper.make_node('Gather',[raw,'fuel_order'],['fuel_candidates'],axis=2)])
+    output.CopyFrom(helper.make_tensor_value_info('fuel_candidates',T.FLOAT,[1,5,limit]))
+    onnx.checker.check_model(graph)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--weights',type=Path,required=True,help='Trusted local .pt checkpoint; no implicit model download')
@@ -53,6 +81,7 @@ def main():
     p.add_argument('--width',type=int,default=640)
     p.add_argument('--height',type=int,default=640)
     p.add_argument('--max-detections',type=int,default=64)
+    p.add_argument('--raw-topk',action='store_true',help='Single-class fuel: one-to-many head with on-device TopK and CPU NMS')
     p.add_argument('--build-engine',action='store_true')
     args=p.parse_args()
     if not args.weights.is_file(): p.error('weights must be an existing trusted checkpoint')
@@ -70,18 +99,33 @@ def main():
     model=YOLO(str(checkpoint))
     if model.task not in ('detect','segment'): p.error('Only object detection and instance segmentation are supported')
     model_name=type(model.model.model[-1]).__name__
-    # Explicit NMS-free one-to-one head, FP32 I/O, fixed batch1; TensorRT selects
+    if args.raw_topk and (model.task!='detect' or list(model.names.values())!=['fuel']):
+        p.error('--raw-topk requires one detection class named fuel')
+    # In the pinned exporter nms=None selects raw xywh, nms=False selects one-to-one.
+    # FP32 I/O, fixed batch1. TensorRT selects
     # FP16 internal kernels later. No package auto-installs or system changes.
     exported=Path(model.export(format='onnx',imgsz=[args.height,args.width],batch=1,
-                              dynamic=False,simplify=False,opset=17,nms=False,
-                              half=False,device='cpu',max_det=args.max_detections))
+                              dynamic=False,simplify=False,opset=17,nms=None if args.raw_topk else False,
+                              quantize=None,device='cpu',max_det=args.max_detections))
     import onnx
     graph=onnx.load(str(exported));onnx.checker.check_model(graph)
+    if args.raw_topk:
+        limit_fuel_candidates(graph,args.max_detections)
+    # Ultralytics embeds the absolute training path in the default description.
+    for prop in graph.metadata_props:
+        if prop.key == 'description':
+            prop.value = 'Ultralytics YOLO26, team 1086 local evaluation'
+    onnx.save(graph,str(exported))
     inputs={node.name:[dim.dim_value for dim in node.type.tensor_type.shape.dim] for node in graph.graph.input}
     outputs={node.name:[dim.dim_value for dim in node.type.tensor_type.shape.dim] for node in graph.graph.output}
-    validate_export_shapes(inputs,outputs,model.task,[args.width,args.height])
+    if args.raw_topk:
+        if list(inputs.values())!=[[1,3,args.height,args.width]]:
+            raise ValueError('Unexpected input dimensions')
+    else:
+        validate_export_shapes(inputs,outputs,model.task,[args.width,args.height])
     labels=[model.names[index] for index in range(len(model.names))]
-    metadata={'ultralytics_version':ultralytics.__version__,'task':model.task,'output_format':'yolo26_end2end',
+    metadata={'ultralytics_version':ultralytics.__version__,'task':model.task,'output_format':'yolov8_raw' if args.raw_topk else 'yolo26_end2end',
+              'branch':'one_to_many_topk' if args.raw_topk else 'one_to_one',
               'input_size':[args.width,args.height],'labels':labels,'head_type':model_name,'outputs':outputs,
               'weights_sha256':hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
               'onnx_sha256':hashlib.sha256(exported.read_bytes()).hexdigest(),

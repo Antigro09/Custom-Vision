@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1086 · AprilTag test board</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:white;height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;
+       color:#1a3440;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  header,footer,section,label,nav{display:flex;align-items:center;gap:12px}
+  header,footer{flex-wrap:wrap;justify-content:space-between;padding:14px clamp(14px,3vw,44px)}
+  header{background:#142c39;color:#f4f8fb}
+  strong{font-weight:650;letter-spacing:.4px}strong span{color:#70e4ce;margin-right:12px}
+  button,select{appearance:none;border:1px solid #637983;border-radius:5px;padding:8px 12px;
+       font:inherit;font-weight:550;background:transparent;color:inherit;cursor:pointer}
+  select{padding-right:26px;background:linear-gradient(45deg,transparent 50%,#bfcdd3 50%) calc(100% - 13px) 51% / 5px 5px no-repeat,
+        linear-gradient(135deg,#bfcdd3 50%,transparent 50%) calc(100% - 8px) 51% / 5px 5px no-repeat}
+  option{color:#142c39;background:white}
+  button:hover,select:hover{border-color:white}button[aria-pressed=true]{color:#0c2c29;background:#70e4ce;border-color:#70e4ce}
+  button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffcb55;outline-offset:2px}
+  nav{gap:4px}nav button{min-width:38px}section{gap:20px;flex-wrap:wrap}
+  label{font-size:14px;color:#d0dee4;gap:8px}input{margin:0;width:clamp(76px,9vw,150px);accent-color:#70e4ce}
+  output{min-width:39px;font-variant-numeric:tabular-nums;color:white}
+  canvas{display:block;width:100%;height:100%;min-height:0;min-width:0}
+  footer{font-size:14px;color:#465d68;border-top:1px solid #d5e1e7}
+  #state{font-weight:650;color:#006552;font-variant-numeric:tabular-nums}
+  @media (max-width:700px){header,footer{gap:10px;padding:10px 12px}header{font-size:13px}section{gap:10px}
+    label,footer{font-size:12px}button,select{padding:7px}select{padding-right:24px}nav button{min-width:30px}
+    input{width:72px}label{gap:4px}output{min-width:32px}}
+</style>
+<header>
+  <strong><span>1086</span>AprilTag 36h11</strong>
+  <section>
+    <select aria-label="Tag group" id="group"><option value="16">IDs 16–21</option><option value="3">IDs 3–8</option></select>
+    <nav aria-label="Visible tags">
+      <button data-n="0">Blank</button><button data-n="1">1</button>
+      <button data-n="3">3</button><button data-n="6" aria-pressed="true">6</button>
+    </nav>
+  </section>
+  <section>
+    <label>Size <input id="size" type="range" min="10" max="100" value="90"><output id="scale" for="size"></output></label>
+    <label>Rotate <input id="angle" type="range" min="-25" max="25" value="0"><output id="turn" for="angle"></output></label>
+  </section>
+  <section><button id="reset">Reset</button><button id="full">Full screen</button></section>
+</header>
+<canvas aria-label="Black and white AprilTag test targets"></canvas>
+<footer>
+  <span id="state" role="status"></span>
+  <span>For 3D, remeasure the black edge after any layout change. Use that width in meters.</span>
+  <span>Keys &nbsp; 0 · 1 · 3 · 6 &nbsp; / &nbsp; − +</span>
+</footer>
+<script>
+"use strict";
+// One byte per row, MSB on the left. A one is a white cell. Test against
+// OpenCV's DICT_APRILTAG_36h11 including its one-cell outer black border.
+const codes = {
+  "3":"000c264a72704e00", "4":"002202287a1e2e00", "5":"001a386a36461e00",
+  "6":"0050205c4a344000", "7":"0014703a14301000", "8":"005a2e7c706a0800",
+  "16":"000e14567c4c3400", "17":"001846363a602c00", "18":"00440872243e2c00",
+  "19":"002a6e0c50627c00", "20":"007a24484a5c0200", "21":"00164a4e180c4200"
+};
+const $ = id => document.getElementById(id);
+const board = document.querySelector("canvas");
+const buttons = [...document.querySelectorAll("[data-n]")];
+let count = 6;
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  const w = board.width = Math.round(board.clientWidth * ratio);
+  const h = board.height = Math.round(board.clientHeight * ratio);
+  const ctx = board.getContext("2d", {alpha:false});
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  $("scale").value = $("size").value + "%";
+  $("turn").value = $("angle").value + "°";
+  buttons.forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.n) === count));
+  if (!count) { $("state").textContent = "Blank · expect zero tags"; return; }
+  // At ±25° a square spans 1.33 times its edge. Leave a full white
+  // margin at both extremes, and keep a stable center while resizing.
+  const wide = w >= h, cols = wide ? Math.min(count, 3) : Math.ceil(count / 3);
+  const rows = Math.ceil(count / cols);
+  const pitch = Math.min(w / cols, h / rows);
+  const unit = Math.max(1, Math.floor(pitch * Number($("size").value) / (8 * 160)));
+  const first = Number($("group").value);
+  for (let i = 0; i < count; ++i) {
+    const x = w / 2 + ((i % cols) - (cols - 1) / 2) * pitch;
+    const y = h / 2 + (Math.floor(i / cols) - (rows - 1) / 2) * pitch;
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.rotate(Number($("angle").value) * Math.PI / 180);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(-4 * unit, -4 * unit, 8 * unit, 8 * unit);
+    ctx.fillStyle = "#fff";
+    const code = codes[first + i];
+    for (let r = 0; r < 8; ++r) {
+      const mask = parseInt(code.slice(2 * r, 2 * r + 2), 16);
+      for (let c = 0; c < 8; ++c) {
+        if (mask & (128 >> c)) ctx.fillRect((c - 4) * unit, (r - 4) * unit, unit, unit);
+      }
+    }
+    ctx.restore();
+  }
+  const ids = count === 1 ? "ID " + first : "IDs " + first + "–" + (first + count - 1);
+  $("state").textContent = ids + " · " + (unit * 8) + " display pixels per black edge";
+}
+buttons.forEach(b => b.onclick = () => { count = Number(b.dataset.n); draw(); });
+$("group").onchange = $("size").oninput = $("angle").oninput = draw;
+$("reset").onclick = () => {
+  count = 6;
+  $("size").value = 90;
+  $("angle").value = 0;
+  $("group").value = 16;
+  draw();
+};
+$("full").hidden = !document.fullscreenEnabled;
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.onfullscreenchange = () => { $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; };
+window.addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.tagName === "SELECT") return;
+  if (["0", "1", "3", "6"].includes(e.key)) count = Number(e.key);
+  else if (["-", "+", "="].includes(e.key)) $("size").value = Number($("size").value) + (e.key === "-" ? -5 : 5);
+  else return;
+  e.preventDefault();
+  draw();
+});
+new ResizeObserver(draw).observe(board);
+window.addEventListener("resize", draw);
+draw();
+</script>
+</html>

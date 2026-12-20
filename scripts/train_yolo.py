@@ -20,14 +20,17 @@ def main():
     root=Path(__file__).resolve().parents[1]
     cache=root/'.cache'/'ultralytics';cache.mkdir(parents=True,exist_ok=True)
     os.environ['YOLO_CONFIG_DIR']=str(cache);os.environ['YOLO_AUTOINSTALL']='false'
+    os.environ['YOLO_OFFLINE']='true'
     import ultralytics
+    ultralytics.settings.update({'sync':False})
     from ultralytics import YOLO
     if ultralytics.__version__!='8.4.150': p.error('Run in the pinned .venv-export environment')
     model=YOLO(str(a.weights.resolve()))
     if model.task not in ('detect','segment'): p.error('Only detect/segment training is supported')
     model.train(data=str(a.data.resolve()),epochs=a.epochs,batch=a.batch,imgsz=a.imgsz,
                 device=a.device,project=str(root/'data'/'training'),name=a.name,
-                workers=2,seed=1086,exist_ok=False)
+                workers=0 if a.device=='mps' else 2,seed=1086,exist_ok=False,
+                plots=False,amp=a.device not in ('cpu','mps'))
 
 
 if __name__=='__main__': main()

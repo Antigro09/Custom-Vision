@@ -261,3 +261,86 @@ test('joint field solve label follows actual CPU or CUDA execution rather than c
   h.run(`state.status.front_tags.localization.pose_device='cuda';state.status.front_tags.connected=false;updateStatus();`);
   assert.equal(h.elements.get('pipeline-timings').textContent, 'Awaiting data');
 });
+
+test('exposure follows actual readback on the shared device and never changes pending detector edits', async () => {
+  const h = harness(), calls = [];
+  h.run(`
+    document.hidden = false;
+    state.writable=true;
+    state.config.pipelines[0].camera={source:0, controls:{auto_exposure:3, exposure_dynamic_framerate:0}};
+    state.config.pipelines.push({name:'intake_objects', type:'object', camera:{source:0,controls:{auto_exposure:3}},settings:{}});
+    state.devices=[{source:'/dev/video0',controls:[{name:'exposure_time_absolute'}]}];
+    state.status.front_tags={connected:true,input_kind:'camera',boot_id:'boot-a'};
+    $('camera-source').value='0';
+    $('tag-size').value='0.1732';
+  `);
+  const data = {mode_key:'auto_exposure',time_key:'exposure_time_absolute',auto_mode:3,
+    min:5,max:333,step:1,auto:true,ticks:333,pipelines:['front_tags','intake_objects'],configured:{auto_exposure:3}};
+  h.context.fetch=async (url,opts)=>{
+    calls.push([url,opts.body && JSON.parse(opts.body)]);
+    if (!opts.body || JSON.parse(opts.body).auto) return response(200,data);
+    return response(200,{...data,auto:false,ticks:128,configured:{auto_exposure:1,exposure_time_absolute:128}});
+  };
+  await h.run('readExposure()');
+  assert.equal(h.elements.get('exposure-ms').disabled,true);
+  assert.equal(h.elements.get('exposure-auto').checked,true);
+  await h.run('setExposure(false,127)');
+  assert.deepEqual(calls[1],['/api/exposure/front_tags',{auto:false,boot_id:'boot-a',ticks:127}]);
+  assert.equal(h.elements.get('exposure-ms').value,'12.8');
+  assert.equal(h.elements.get('exposure-ms').disabled,false);
+  assert.equal(h.run('state.config.pipelines[1].camera.controls.exposure_time_absolute'),128);
+  assert.equal(h.elements.get('tag-size').value,'0.1732');
+  await h.run('setExposure(true)');
+  assert.equal(h.run('state.config.pipelines[1].camera.controls.exposure_time_absolute'),undefined);
+  assert.equal(h.run('state.config.pipelines[0].camera.controls.exposure_dynamic_framerate'),0);
+  h.run("state.status.front_tags.connected=false");
+  await h.run("readExposure()");
+  assert.equal(h.elements.get('exposure-panel').hidden,true);
+  await h.run("setExposure(false,33)");
+  assert.equal(calls.length,3);
+});
+
+test('late camera read cannot re-enable controls after switching to an offline pipeline',async ()=>{
+  const h=harness();
+  h.run(`document.hidden=false; state.writable=true;
+    state.config.pipelines[0].camera={source:0}; $('camera-source').value='0';
+    state.status.front_tags={connected:true,input_kind:'camera',boot_id:'live'};
+    state.devices=[{source:'/dev/video0',controls:[{name:'exposure_time_absolute'}]}];`);
+  let resolve;
+  h.context.fetch=()=>new Promise(done=>{ resolve=done; });
+  const pending=h.run('readExposure()');
+  h.run("state.selected='unavailable'; resetExposure()");
+  resolve(response(200,{auto:true,pipelines:['front_tags']}));
+  await pending;
+  assert.equal(h.elements.get('exposure-panel').hidden,true);
+});
+
+test('replacing a paired camera updates the shared source and mode on both tabs', () => {
+  const h = harness();
+  h.run(`state.config.parallel_pair = true;
+    state.config.pipelines[0].camera = {source:0, width:1280, height:720, controls:{auto_exposure:1}};
+    state.config.pipelines.push({name:'objects',type:'object',camera:{source:0, width:1280, height:720, controls:{}},settings:{backend:'tensorrt'}},
+                                {name:'independent',type:'object',camera:{source:4},settings:{}});
+    state.modes=[{width:1280, height:800, fps:30, fourcc:'MJPG'}];
+    $('capture-mode').value='0'; $('camera-source').value='/dev/video2'; $('camera-backend').value='v4l2';
+    $('tag-backend').value='pupil'; $('tag-mode').value='2d';`);
+  const [tags, objects, independent] = h.run('collectSettings().pipelines');
+  for (const key of ['source', 'width', 'height', 'fourcc', 'fps', 'backend']) {
+    assert.equal(tags.camera[key], objects.camera[key]);
+  }
+  assert.equal(objects.camera.source, '/dev/video2');
+  assert.equal(objects.camera.height, 800);
+  assert.equal(objects.camera.controls.auto_exposure, 1);
+  assert.equal(objects.settings.backend, 'tensorrt');
+  assert.equal(independent.camera.source, 4);
+  assert.equal(h.run('state.config.pipelines[0].camera.source'), 0);
+});
+
+test('a by-id camera keeps exposure and modes when its video number changes', () => {
+  const h = harness();
+  h.run(`state.devices=[{source:'/dev/video4', aliases:['/dev/v4l/by-id/example-video-index0'],
+    controls:[{name:'exposure_time_absolute'}], modes:[{width:1280,height:720,fourcc:'MJPG',fps:30}]}]`);
+  assert.equal(h.run(`deviceForSource('/dev/v4l/by-id/example-video-index0').source`), '/dev/video4');
+  assert.equal(h.run('deviceForSource(4).modes[0].height'), 720);
+  assert.equal(h.run('deviceForSource(0)'), undefined);
+});

@@ -49,6 +49,11 @@ def geometry_revisions(pipeline, config):
         normalized = validate_calibration(calibration)
         calibration = {key: normalized[key] for key in
                        ("width", "height", "distortion_model", "camera_matrix", "dist_coeffs")}
+        if "stereo" in pipeline.get("camera", {}):
+            from .stereo import validate_stereo
+            camera = pipeline["camera"]
+            calibration["stereo"] = validate_stereo(camera["stereo"], normalized, camera,
+                                                      pipeline.get("geometry", {}))
     mount = validate_robot_to_camera(pipeline.get("robot_to_camera"))
     layout = config.get("field_layout_data")
     if layout is not None:

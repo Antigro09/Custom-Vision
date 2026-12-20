@@ -1,0 +1,32 @@
+# Phase 1. Pixel tracking only. No calibration, field, trained weights or motion.
+device_role: jetson_objects
+networktables: {enabled: false, team: 1086, table: /CustomVision/jetson-objects, period_ms: 10, result_period_ms: 100, java_stream: true}
+max_frame_age_ms: 100
+dashboard: {enabled: true, host: 127.0.0.1, port: 5801, stream_fps: 8, stream_width: 640, jpeg_quality: 65}
+pipelines:
+  - name: intake_objects
+    type: object
+    enabled: true
+    pickup: {mode: pixels, label: fuel}
+    camera:
+      source: 0
+      backend: v4l2
+      fourcc: MJPG
+      width: 1600  # Requested example only. Change to the enumerated combined MJPG mode.
+      height: 600
+      fps: 60
+      stereo: {format: sbs_left_first}
+      # For separate synchronized devices replace stereo and use per-eye width.
+      # stereo: {format: dual_v4l2, right_source: 2, max_skew_ms: 2.0}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: hsv
+      task: detect
+      label: fuel
+      hsv_lower: [16, 90, 75]
+      hsv_upper: [40, 255, 255]
+      min_area_px: 70
+      morphology_kernel: 3
+      split_round_blobs: true
+      max_detections: 16

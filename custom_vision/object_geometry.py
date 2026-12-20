@@ -107,6 +107,7 @@ class ObjectGeometry:
         self._last_capture_s = None
         self._matrix = self._distortion = self._origin = self._rotation = None
         self._pitch_rotations = None
+        self.stereo = None
         if self.calibration is not None:
             self._matrix = np.asarray(self.calibration["camera_matrix"], np.float64)
             self._distortion = np.asarray(self.calibration["dist_coeffs"], np.float64)
@@ -119,6 +120,11 @@ class ObjectGeometry:
             self._pitch_rotations = ((_rpy_rotation(rpy + step) @ CV_TO_NWU),
                                      (_rpy_rotation(rpy - step) @ CV_TO_NWU))
         self._min_downward = math.sin(math.radians(self.settings["min_downward_angle_deg"]))
+
+    def configure_stereo(self, camera):
+        from .stereo import StereoRanger, validate_stereo
+        settings = validate_stereo(camera["stereo"], self.calibration, camera, self.settings)
+        self.stereo = StereoRanger(settings, self._matrix)
 
     def reset(self):
         """Forget target association on disconnect/restart; never reuse old IDs."""
@@ -134,6 +140,8 @@ class ObjectGeometry:
             return "calibration_resolution_mismatch"
         if self.robot_to_camera is None:
             return "missing_measured_camera_mount"
+        if self.stereo is not None:
+            return None
         height = self.settings["target_height_m"]
         if height is None:
             return "missing_target_height"
@@ -222,42 +230,83 @@ class ObjectGeometry:
                           + np.outer(j_height, j_height) * self.settings["height_std_m"] ** 2
                           + np.outer(j_pitch, j_pitch) * self.settings["pitch_std_deg"] ** 2
                           + np.eye(2) * self.settings["mount_xy_std_m"] ** 2)
-            if not np.isfinite(covariance).all():
-                output.append((None, "uncertainty_unbounded"))
-                continue
-            largest_std = math.sqrt(max(0., float(np.linalg.eigvalsh(covariance)[-1])))
-            if largest_std > self.settings["max_position_std_m"]:
-                output.append((None, "position_uncertainty_too_large"))
-                continue
-            radial = point[:2] / xy_range
-            bearing_j = np.array([-point[1], point[0]]) / xy_range ** 2
-            target = {
-                "valid": True, "frame": "robot_relative_at_capture_wpilib_nwu",
-                "translation_m": point.tolist(), "range_xy_m": xy_range,
-                "bearing_deg": math.degrees(math.atan2(point[1], point[0])),
-                "anchor": self.settings["anchor"], "anchor_px": anchors[index].tolist(),
-                "method": "calibrated_ray_target_height_plane", "approximate": True,
-                "target_height_m": self.settings["target_height_m"],
-                "uncertainty": {
-                    "model": "first_order_configured_pixel_height_pitch_mount",
-                    "covariance_xy_m2": covariance.tolist(),
-                    "std_xy_m": np.sqrt(np.maximum(0., np.diag(covariance))).tolist(),
-                    "max_position_std_m": largest_std,
-                    "range_std_m": math.sqrt(max(0., float(radial @ covariance @ radial))),
-                    "bearing_std_deg": math.degrees(math.sqrt(max(0., float(bearing_j @ covariance @ bearing_j)))),
-                },
-            }
-            intake_vector = point[:2] - np.asarray(self.settings["intake_offset_m"])
-            intake_range = float(np.linalg.norm(intake_vector))
-            approach = (intake_vector * max(0., 1 - self.settings["approach_standoff_m"] / intake_range)
-                        if intake_range > 1e-9 else np.zeros(2))
-            target.update(range_from_intake_m=intake_range, approach={
-                "translation_m": [float(approach[0]), float(approach[1]), 0.],
-                "rotation_yaw_deg": 0., "frame": "robot_relative_at_capture_wpilib_nwu",
-                "heading_policy": "maintain_capture_heading", "path_validated": False,
-            })
-            output.append((target, None))
+            output.append(self._target(point, xy_range, anchors[index], covariance,
+                                       "calibrated_ray_target_height_plane",
+                                       "first_order_configured_pixel_height_pitch_mount"))
         return output
+
+    def _project_stereo(self, anchors, boxes, pair):
+        intrinsics = self._matrix
+        fx, fy = intrinsics[0, 0], intrinsics[1, 1]
+        cx, cy = intrinsics[0, 2], intrinsics[1, 2]
+        settings = self.stereo.settings
+        for anchor, (estimate, error) in zip(anchors, self.stereo.estimates(pair, anchors, boxes)):
+            if error:
+                yield None, error
+                continue
+            z, sigma_z, disparity = estimate
+            ray = np.array([(anchor[0]-cx)/fx, (anchor[1]-cy)/fy, 1.])
+            norm = float(np.linalg.norm(ray))
+            offset = settings["surface_offset_m"]
+            point_cv = ray * (z+offset/norm)
+            point = self._origin + self._rotation @ point_cv
+            height = self.settings["target_height_m"]
+            if height is not None and abs(point[2]-height) > settings["height_tolerance_m"]:
+                yield None, "stereo_unexpected_height"
+                continue
+            distance = math.hypot(*point[:2])
+            if not max(1e-6, self.settings["min_range_m"]) <= distance <= self.settings["max_range_m"]:
+                yield None, "outside_validated_range"
+                continue
+            # Optical Z is not slant range. Differentiate the center-offset correction too.
+            jac = np.eye(3)*(z+offset/norm) - np.outer(ray, ray)*(offset/norm**3)
+            j_pixel = self._rotation[:2] @ jac[:, :2] / np.array([fx, fy])
+            j_pitch = ((self._pitch_rotations[0]-self._pitch_rotations[1]) @ point_cv)[:2]/.02
+            j_depth = self._rotation[:2] @ ray
+            covariance = (j_pixel @ j_pixel.T * self.settings["pixel_std_px"]**2
+                          + np.outer(j_depth, j_depth)*sigma_z**2
+                          + np.outer(j_pitch, j_pitch)*self.settings["pitch_std_deg"]**2
+                          + np.eye(2)*self.settings["mount_xy_std_m"]**2)
+            target, reason = self._target(point, distance, anchor, covariance,
+                                          "rectified_stereo_depth", "first_order_stereo_pixel_depth_pitch_mount")
+            if target is not None:
+                target.update(optical_depth_m=z, depth_std_m=sigma_z, disparity_px=disparity)
+            yield target, reason
+
+    def _target(self, point, xy_range, anchor, covariance, method, model):
+        if not np.isfinite(covariance).all():
+            return None, "uncertainty_unbounded"
+        largest_std = math.sqrt(max(0., float(np.linalg.eigvalsh(covariance)[-1])))
+        if largest_std > self.settings["max_position_std_m"]:
+            return None, "position_uncertainty_too_large"
+        radial = point[:2] / xy_range
+        bearing_j = np.array([-point[1], point[0]]) / xy_range ** 2
+        target = {
+            "valid": True, "frame": "robot_relative_at_capture_wpilib_nwu",
+            "translation_m": point.tolist(), "range_xy_m": xy_range,
+            "bearing_deg": math.degrees(math.atan2(point[1], point[0])),
+            "anchor": self.settings["anchor"], "anchor_px": anchor.tolist(),
+            "method": method, "approximate": True,
+            "target_height_m": float(point[2]) if self.stereo else self.settings["target_height_m"],
+            "uncertainty": {
+                "model": model,
+                "covariance_xy_m2": covariance.tolist(),
+                "std_xy_m": np.sqrt(np.maximum(0., np.diag(covariance))).tolist(),
+                "max_position_std_m": largest_std,
+                "range_std_m": math.sqrt(max(0., float(radial @ covariance @ radial))),
+                "bearing_std_deg": math.degrees(math.sqrt(max(0., float(bearing_j @ covariance @ bearing_j)))),
+            },
+        }
+        intake_vector = point[:2] - np.asarray(self.settings["intake_offset_m"])
+        intake_range = float(np.linalg.norm(intake_vector))
+        approach = (intake_vector * max(0., 1 - self.settings["approach_standoff_m"] / intake_range)
+                    if intake_range > 1e-9 else np.zeros(2))
+        target.update(range_from_intake_m=intake_range, approach={
+            "translation_m": [float(approach[0]), float(approach[1]), 0.],
+            "rotation_yaw_deg": 0., "frame": "robot_relative_at_capture_wpilib_nwu",
+            "heading_policy": "maintain_capture_heading", "path_validated": False,
+        })
+        return target, None
 
     @staticmethod
     def _class_key(detection):
@@ -330,7 +379,7 @@ class ObjectGeometry:
         self._selected_id = selected["track_id"]
         return selected
 
-    def enrich(self, detections, image_shape, capture_monotonic_s):
+    def enrich(self, detections, image_shape, capture_monotonic_s, *, pair=None):
         """Return one coherent frame; no wall-clock reads or inference-time timestamp."""
         capture_s = _finite(capture_monotonic_s, "capture_monotonic_s", 0, 1e12)
         if (not isinstance(image_shape, (list, tuple)) or len(image_shape) < 2 or
@@ -341,6 +390,9 @@ class ObjectGeometry:
         with self._lock:
             result = [dict(d) for d in detections]
             problem = self._prerequisite(image_shape)
+            if self.stereo is not None and (pair is None or pair.captured_s != capture_s
+                    or pair.left.shape != tuple(image_shape) or pair.right.shape != pair.left.shape):
+                problem = "missing_or_mismatched_stereo_pair"
             if self._last_capture_s is not None and capture_s <= self._last_capture_s:
                 problem = "non_monotonic_capture_timestamp"
                 self._tracks.clear()
@@ -362,7 +414,9 @@ class ObjectGeometry:
                     indices.append(index)
             targets = []
             if anchors:
-                for index, (target, reason) in zip(indices, self._project(anchors)):
+                projected = (self._project(anchors) if self.stereo is None else
+                             self._project_stereo(anchors, [result[i]["bbox_xyxy"] for i in indices], pair))
+                for index, (target, reason) in zip(indices, projected):
                     if target is None:
                         result[index]["robot_relative"]["invalid_reason"] = reason
                     else:

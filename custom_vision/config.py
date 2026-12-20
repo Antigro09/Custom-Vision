@@ -44,6 +44,10 @@ def validate_config(data, directory):
     pipelines = config.get('pipelines')
     if not isinstance(pipelines, list) or not 1 <= len(pipelines) <= 8:
         raise ValueError('At least one pipeline is required (maximum eight)')
+    boolean(config.get("parallel_pair", False), "parallel_pair")
+    role = config.get('device_role')
+    if role not in (None, "orange_pi_5_tags", "jetson_objects"):
+        raise ValueError("unknown device_role")
     names = set()
     for pipeline in pipelines:
         mapping(pipeline, 'Each pipeline')
@@ -64,9 +68,18 @@ def validate_config(data, directory):
             raise ValueError('camera.source must be a nonnegative device index or nonempty path')
         if camera.get('backend','auto') not in ('auto','v4l2','gstreamer'):
             raise ValueError('camera.backend must be auto, v4l2 or gstreamer')
+        if "v4l2_buffers" in camera:
+            finite(camera["v4l2_buffers"], "camera.v4l2_buffers", 1, 2, integer=True)
+            if (camera.get("backend", "auto") not in ("auto", "v4l2")
+                    or not (type(source) is int or str(source).startswith("/dev/"))):
+                raise ValueError("v4l2_buffers requires a V4L2 device")
         fourcc=camera.get('fourcc')
         if fourcc is not None and (not isinstance(fourcc,str) or len(fourcc)!=4 or not fourcc.isascii()):
             raise ValueError('camera.fourcc must be exactly four ASCII characters')
+        if boolean(camera.get('mjpeg_grayscale', False), 'mjpeg_grayscale') and (
+                pipeline['type'] != 'apriltag' or "stereo" in camera or camera.get('backend') != 'v4l2'
+                or fourcc != 'MJPG' or not (type(source) is int or str(source).startswith('/dev/'))):
+            raise ValueError("mjpeg_grayscale requires one V4L2 MJPG AprilTag camera")
         finite(camera.get('capture_latency_offset_ms',0),'camera.capture_latency_offset_ms',0,100)
         boolean(camera.setdefault('capture_correction_verified',False),'camera.capture_correction_verified')
         uncertainty=camera.setdefault('capture_correction_uncertainty_ms',None)
@@ -84,6 +97,40 @@ def validate_config(data, directory):
             with (directory / pipeline['calibration']).open() as stream:
                 pipeline['calibration_data']=json.load(stream)
         settings=mapping(pipeline.setdefault('settings',{}),'settings')
+        if role == "orange_pi_5_tags" and (pipeline["type"] != "apriltag" or
+                any(settings.get(key, "cpu") != "cpu" for key in ("pose_device", "detector_device", "preprocess"))):
+            raise ValueError("Orange Pi 5 profile supports CPU AprilTags only")
+        if role == "jetson_objects" and pipeline["type"] != "object":
+            raise ValueError("Jetson profile supports objects only")
+        pickup = mapping(pipeline.get("pickup", {}), "pickup")
+        if boolean(pickup.get("visual_odometry", False), "pickup.visual_odometry") and pickup.get("mode") != "metric":
+            raise ValueError("visual odometry requires calibrated metric stereo")
+        if "pickup" in pipeline:
+            if (role != "jetson_objects" or "stereo" not in camera
+                    or pickup.get("mode") not in ("pixels", "metric")
+                    or not isinstance(pickup.get("label"), str) or not pickup["label"].strip()):
+                raise ValueError("pickup requires a Jetson stereo camera, mode and class label")
+            if pickup["mode"] == "metric":
+                if pickup.get("depth_backend","sgbm") not in ("sgbm","vpi_cuda"):
+                    raise ValueError("pickup.depth_backend must be sgbm or vpi_cuda")
+                boolean(pickup.get("overlap_depth", True),"pickup.overlap_depth")
+                if not pipeline.get("robot_to_camera"):
+                    raise ValueError("stereo needs a measured left camera mount")
+                for key, lo, hi in (("obstacle_height_m", .08, .5), ("minimum_coverage", .15, 1.),
+                                    ("stop_x_m", .7, 3.), ("half_width_m", .42, 1.5)):
+                    finite(pickup.get(key), key, lo, hi)
+                finite(pipeline.get("geometry", {}).get("target_height_m"), "measured center height", 0., 1.)
+            else:
+                from .stereo import validate_transport
+                validate_transport(camera)
+                if pipeline["calibration_data"] is not None or pipeline.get("robot_to_camera"):
+                    raise ValueError("raw pixel tracking cannot claim calibrated geometry")
+        if "stereo" in camera and pickup.get("mode") != "pixels":
+            from .stereo import validate_stereo
+            if pipeline["type"] != "object" or not pipeline.get("robot_to_camera"):
+                raise ValueError("stereo needs an object pipeline and measured left camera mount")
+            validate_stereo(camera["stereo"], pipeline["calibration_data"], camera,
+                            mapping(pipeline.get("geometry", {}), "geometry"))
         if pipeline['type']=='apriltag':
             from .poi import validate_poi
             validate_poi(pipeline.get('poi'))
@@ -93,6 +140,15 @@ def validate_config(data, directory):
                 raise ValueError('CUDA pose requires the native backend')
             if 'cuda_pose_iterations' in settings:
                 finite(settings['cuda_pose_iterations'],'cuda_pose_iterations',1,100,True)
+            if boolean(settings.get("recover_tags", False), "recover_tags") and (
+                    settings.get("backend", "pupil") != "pupil" or not settings.get("optimized_pupil")):
+                raise ValueError("recover_tags requires the optimized Pupil detector")
+            if "batch_pose" in settings:
+                boolean(settings["batch_pose"], "batch_pose")
+                if settings["batch_pose"] and settings.get("backend", "pupil") != "pupil":
+                    raise ValueError("batch_pose is the CPU pose solver for Pupil")
+            if "optimized_pupil" in settings:
+                boolean(settings["optimized_pupil"], "optimized_pupil")
             if settings.get('backend','pupil') not in ('native','pupil'):
                 raise ValueError('AprilTag backend must be native or pupil')
             if settings.get('mode','3d') not in ('2d','3d'):
@@ -117,6 +173,9 @@ def validate_config(data, directory):
                     raise ValueError(f'robot_to_camera.{key} requires three numbers')
                 for value in values: finite(value,f'robot_to_camera.{key}',-1000,1000)
         if pipeline['type']=='object':
+            if boolean(settings.get("cuda_preprocess", False), "cuda_preprocess") and (
+                    settings.get("backend") != "tensorrt" or settings.get("input_size") not in (512, [512, 512])):
+                raise ValueError("cuda_preprocess requires TensorRT input size 512")
             from .object_geometry import validate_geometry_settings
             validate_geometry_settings(mapping(pipeline.setdefault('geometry',{}),'geometry'))
             if settings.get('task','detect') not in ('detect','segment'):
@@ -124,10 +183,27 @@ def validate_config(data, directory):
             if settings.get('output_format','yolov8_raw') not in ('yolov8_raw','yolo26_end2end'):
                 raise ValueError('Unsupported YOLO output format')
         preview_settings(pipeline.setdefault('preview',{}))
+    owners = {}
+    for pipeline in pipelines:
+        if not pipeline["enabled"]:
+            continue
+        camera = pipeline["camera"]
+        def canonical(source):
+            if type(source) is int:
+                source = f"/dev/video{source}"
+            return str(Path(source).resolve()) if source.startswith("/dev/") else source
+        sources = [camera["source"]]
+        if "right_source" in camera.get("stereo", {}):
+            sources.append(camera["stereo"]["right_source"])
+        for key in map(canonical, sources):
+            if key in owners and (owners[key] or "stereo" in camera):
+                raise ValueError("a stereo camera must have a single pipeline owner")
+            owners[key] = "stereo" in camera
     if not any(p['enabled'] for p in pipelines):
         raise ValueError('At least one pipeline must be enabled')
     nt=mapping(config.setdefault('networktables',{}),'networktables')
     boolean(nt.setdefault('enabled',False),'networktables.enabled')
+    boolean(nt.get('java_stream',False),'networktables.java_stream')
     if nt.get('server') is not None and not isinstance(nt['server'],str):
         raise ValueError('networktables.server must be a hostname string')
     if nt['enabled'] and not nt.get('server'):
@@ -135,6 +211,7 @@ def validate_config(data, directory):
     if not isinstance(nt.get('table','/CustomVision'),str) or not nt.get('table','/CustomVision').startswith('/'):
         raise ValueError('networktables.table must be an absolute topic path')
     finite(nt.get('period_ms',10),'networktables.period_ms',5,1000)
+    finite(nt.get('result_period_ms',0),'networktables.result_period_ms',0,1000)
     finite(config.setdefault('max_frame_age_ms',100),'max_frame_age_ms',10,1000)
     dashboard=mapping(config.setdefault('dashboard',{'enabled':True,'host':'0.0.0.0','port':5801}),'dashboard')
     boolean(dashboard.get('enabled',False),'dashboard.enabled')

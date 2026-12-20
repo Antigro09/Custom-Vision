@@ -149,3 +149,47 @@ def test_invalid_frame_is_actionable():
     pipeline = AprilTagPipeline({"threads": 1})
     with pytest.raises(ValueError, match="uint8 BGR"):
         pipeline.process(np.zeros((480, 640, 4), dtype=np.uint8))
+
+
+def test_pupil_restart_releases_families_before_detector():
+    image = np.full((160, 160), 255, np.uint8)
+    for _ in range(12):
+        instance = AprilTagPipeline({"threads": 2})
+        assert instance.process(image) == []
+        instance.close()
+        instance.close()
+        with pytest.raises(RuntimeError, match="closed"):
+            instance.process(image)
+
+def test_pupil_worker_limit_is_specific_to_affected_stock_arm_wheels():
+    from custom_vision.apriltags import _pupil_threads
+    version = "1.0.4.post11"
+    assert _pupil_threads(3, "darwin", "arm64", version) == 1
+    assert _pupil_threads(3, "linux", "aarch64", version) == 1
+    assert _pupil_threads(5, "linux", "aarch64", version, optimized=True) == 5
+    assert _pupil_threads(5, "linux", "x86_64", version) == 5
+    assert _pupil_threads(3, "darwin", "x86_64", version) == 3
+    assert _pupil_threads(3, "darwin", "arm64", "other") == 3
+
+
+def test_borrowed_pupil_buffer_matches_standard_binding_and_does_not_alias():
+    from custom_vision.apriltags import _detect_gray
+
+    pipeline = AprilTagPipeline({"threads": 1, "quad_decimate": 2})
+    try:
+        for rotation in range(4):
+            gray = cv2.cvtColor(tag_image(rotation), cv2.COLOR_BGR2GRAY)
+            untouched = gray.copy()
+            [reference] = pipeline.detector.detect(gray, estimate_tag_pose=False)
+            [fast] = _detect_gray(pipeline.detector, gray)
+            np.testing.assert_array_equal(gray, untouched)
+            gray.fill(0)
+            assert _detect_gray(pipeline.detector, gray) == []
+            assert fast.tag_id == reference.tag_id == 7
+            assert fast.decision_margin == reference.decision_margin and fast.hamming == reference.hamming
+            np.testing.assert_array_equal(fast.center, reference.center)
+            np.testing.assert_array_equal(fast.corners, reference.corners)
+        with pytest.raises(ValueError):
+            _detect_gray(pipeline.detector, gray[:, ::2])
+    finally:
+        pipeline.close()

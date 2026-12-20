@@ -1,6 +1,6 @@
 """Version-scoped conversion from host read-completion to the NT server clock.
 
-The installed producer dependency is pyntcore >=2023.4,<2025. For that API,
+The 2023.4/2024 API and the pinned ARM64 2026.2.1.1 wheel both report that
 ``ntcore._now()`` and ``getServerTimeOffset()`` are integer microseconds. The
 private ``_now`` binding is isolated here so an API change fails closed rather
 than silently interpreting nanoseconds as microseconds. This adapter does not
@@ -34,7 +34,7 @@ def _microsecond_api(version):
     if not isinstance(version, str):
         return False
     match = re.fullmatch(r"(2023|2024)\.(\d+)(?:\.\d+)+(?:\.post\d+)?", version)
-    return bool(match and (int(match[1]) == 2024 or int(match[2]) >= 4))
+    return version == "2026.2.1.1" or bool(match and (int(match[1]) == 2024 or int(match[2]) >= 4))
 
 
 def _correction_us(correction_ms):
@@ -63,7 +63,7 @@ class NtClockAdapter:
 
     ``ntcore_module`` and ``package_version`` may be supplied by a test or an
     explicitly pinned harness. Production discovers the installed distribution;
-    the only supported unit profile is the released 2023.4/2024 microsecond API.
+    the supported profiles are 2023.4/2024 and the exact ARM64 image release 2026.2.1.1.
     ``monotonic_ns`` is injectable; default clock/API lookups remain dynamic so
     callers can use existing monkeypatch paths without importing NTCore offline.
     """

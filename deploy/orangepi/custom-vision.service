@@ -1,0 +1,27 @@
+[Unit]
+Description=Team 1086 AprilTag vision
+After=local-fs.target network.target
+StartLimitIntervalSec=60
+StartLimitBurst=8
+
+[Service]
+Type=simple
+User=vision
+Group=vision
+SupplementaryGroups=video
+WorkingDirectory=/home/vision/Custom-Vision
+ExecStart=/opt/vision/bin/vision
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=9
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/home/vision/Custom-Vision/config /home/vision/Custom-Vision/calibration /home/vision/Custom-Vision/data /tmp
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

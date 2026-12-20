@@ -38,7 +38,7 @@ class _CudaRuntime:
             "cudaMemcpyAsync": [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_void_p],
             "cudaHostAlloc": [ctypes.POINTER(ctypes.c_void_p), ctypes.c_size_t, ctypes.c_uint],
             "cudaFreeHost": [ctypes.c_void_p],
-            "cudaStreamCreate": [ctypes.POINTER(ctypes.c_void_p)],
+            "cudaStreamCreateWithFlags": [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint],
             "cudaStreamSynchronize": [ctypes.c_void_p],
             "cudaStreamDestroy": [ctypes.c_void_p],
         }
@@ -74,6 +74,7 @@ class TensorRTEngine:
     def __init__(self, model_path: str | Path, num_classes: int, *,
                  output_format: str = "yolov8_raw", task: str = "detect") -> None:
         self._lock = threading.Lock()
+        self._preprocessor = None
         self._cuda = None
         self._stream = ctypes.c_void_p()
         self._device = {}
@@ -165,13 +166,29 @@ class TensorRTEngine:
                 self._host[name] = np.frombuffer(memory, dtype=dtype).reshape(shapes[name])
                 if not self._context.set_tensor_address(name, self._device[name].value):
                     raise RuntimeError(f"TensorRT rejected the buffer address for {name}.")
-            self._cuda.check(self._cuda.lib.cudaStreamCreate(ctypes.byref(self._stream)), "create a CUDA stream")
+            self._cuda.check(self._cuda.lib.cudaStreamCreateWithFlags(ctypes.byref(self._stream), 1), "create a CUDA stream")
             self._closed = False
         except Exception:
             self._release()
             raise
 
-    def infer(self, tensor: np.ndarray, decoder=None):
+    def prepare_cuda_preprocess(self, probe, reference, *, graph=True):
+        from .cuda_preprocess import CudaPreprocess
+
+        with self._lock:
+            if self._closed or self._preprocessor is not None:
+                raise RuntimeError("CUDA preprocessing needs an open, unconfigured engine")
+            self._preprocessor = CudaPreprocess(self, probe, reference, graph=graph)
+
+    def _enqueue(self):
+        if not self._context.execute_async_v3(stream_handle=self._stream.value):
+            raise RuntimeError("TensorRT inference failed.")
+        for name in self.output_names:
+            output = self._host[name]
+            self._cuda.check(self._cuda.lib.cudaMemcpyAsync(ctypes.c_void_p(output.ctypes.data), self._device[name],
+                                                           output.nbytes, 2, self._stream), "copy output from GPU")
+
+    def infer(self, tensor: np.ndarray, decoder=None, *, preprocess=False):
         """Infer and optionally decode protected reusable outputs without copies.
 
         A decoder must return independent data and not retain array views. Normal
@@ -181,22 +198,22 @@ class TensorRTEngine:
         with self._lock:
             if self._closed:
                 raise RuntimeError("TensorRT engine is closed.")
-            if tuple(tensor.shape) != self.input_shape:
+            if preprocess and self._preprocessor is None:
+                raise RuntimeError("CUDA preprocessing is not prepared")
+            if not preprocess and tuple(tensor.shape) != self.input_shape:
                 raise ValueError(f"Expected TensorRT input {self.input_shape}, got {tuple(tensor.shape)}.")
             started = time.perf_counter()
-            host = self._host[self.input_name]
-            np.copyto(host, tensor, casting="same_kind")
             cuda = self._cuda
             cuda.check(cuda.lib.cudaSetDevice(0), "select CUDA device 0")
-            cuda.check(cuda.lib.cudaMemcpyAsync(self._device[self.input_name], ctypes.c_void_p(host.ctypes.data),
-                                               host.nbytes, 1, self._stream), "copy input to GPU")
             try:
-                if not self._context.execute_async_v3(stream_handle=self._stream.value):
-                    raise RuntimeError("TensorRT inference failed.")
-                for name in self.output_names:
-                    output = self._host[name]
-                    cuda.check(cuda.lib.cudaMemcpyAsync(ctypes.c_void_p(output.ctypes.data), self._device[name],
-                                                       output.nbytes, 2, self._stream), "copy output from GPU")
+                if preprocess:
+                    self._preprocessor.submit(tensor, self._enqueue)
+                else:
+                    host = self._host[self.input_name]
+                    np.copyto(host, tensor, casting="same_kind")
+                    cuda.check(cuda.lib.cudaMemcpyAsync(self._device[self.input_name], ctypes.c_void_p(host.ctypes.data),
+                                                       host.nbytes, 1, self._stream), "copy input to GPU")
+                    self._enqueue()
             finally:
                 # Also drain queued work before buffers can be reused on an error.
                 cuda.check(cuda.lib.cudaStreamSynchronize(self._stream), "finish inference and copies")
@@ -218,6 +235,9 @@ class TensorRTEngine:
             if self._stream.value:
                 library.cudaStreamSynchronize(self._stream)
             # Views are private and never returned by the default inference API.
+            if self._preprocessor is not None:
+                self._preprocessor.close()
+                self._preprocessor = None
             self._host.clear()
             for pointer in self._host_pointers.values():
                 if pointer.value:

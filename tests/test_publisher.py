@@ -280,3 +280,24 @@ def test_verified_zero_correction_is_not_inferred_from_numeric_offset():
     data['timing'].update(capture_correction_verified=False,capture_correction_uncertainty_ms=None)
     pub.publish(data)
     assert json.loads(pub.instance.topics['result'].value)['timing']['capture_correction_verified'] is False
+
+
+def test_practice_detail_sampling_keeps_control_rate_and_immediate_invalidations(monkeypatch):
+    ticks=[1_000_000_000]
+    monkeypatch.setattr('custom_vision.publisher.time.monotonic_ns',lambda:ticks[0])
+    pub=Publisher(dict(enabled=False,result_period_ms=100))
+    pub.instance=Instance(None)
+    for seq in range(7):
+        data=packet()
+        data.update(_practice_tag=0,frame_id=seq)
+        ticks[0]+=20_000_000
+        pub.publish(data)
+        topics=pub.instance.topics
+        assert topics["practice_pose_v1"].value[2]==seq
+        assert topics["frame_id"].value==seq
+        assert json.loads(topics["result"].value)["packet_seq"]==seq//5*5
+    data=packet()
+    data.update(_practice_tag=0,connected=False)
+    pub.publish(data)
+    assert not json.loads(topics["result"].value)["connected"]
+    assert topics["practice_pose_v1"].value[-1]==0

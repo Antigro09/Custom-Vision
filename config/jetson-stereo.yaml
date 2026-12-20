@@ -1,0 +1,73 @@
+# Template only. Replace nulls and confirm synchronization, eye order and rectification on the actual device.
+device_role: jetson_objects
+networktables: {enabled: false, team: 1086, table: /CustomVision/jetson-objects, period_ms: 10, result_period_ms: 100, java_stream: true}
+max_frame_age_ms: 100
+dashboard: {enabled: false, host: 127.0.0.1, port: 5801}
+pipelines:
+  - name: intake_objects
+    type: object
+    enabled: true
+    pickup:
+      depth_backend: sgbm  # Or vpi_cuda after matching the local JetPack/VPI benchmark.
+      overlap_depth: true
+      # visual_odometry: true  # Optional relative motion on the calibrated pair
+      mode: metric
+      label: fuel
+      # Starting assumptions for a surveyed practice lane. Measure with the actual mount.
+      obstacle_height_m: 0.21
+      minimum_coverage: 0.35
+      stop_x_m: 1.10
+      half_width_m: 0.60
+    camera:
+      source: 0
+      capture_latency_offset_ms: 0
+      capture_correction_verified: false
+      capture_correction_uncertainty_ms: null
+      backend: v4l2
+      fourcc: MJPG
+      width: 1600  # Combined request only. Verify the actual MJPG modes with stereo_setup inspect.
+      height: 600
+      fps: 60
+      stereo:
+        format: sbs_left_first  # Raw. Calibrate this exact mode first.
+        rectification_verified: false
+        baseline_m: null
+        disparity_std_px: null
+        depth_floor_std_m: null
+        correspondence: yellow_centers  # texture is available for patterned targets
+        ball_diameter_m: null  # Actual measured ball. Used to reject mismatches only.
+        surface_offset_m: 0.0  # Center-to-center disparity
+        min_depth_m: 0.25
+        max_depth_m: 4.0
+        height_tolerance_m: 0.10
+    calibration: null  # Rectified left-eye intrinsics
+    robot_to_camera: null  # Measured rectified left optical frame
+    geometry:
+      anchor: bbox_center
+      target_height_m: null  # Set to expected piece center to reject off-plane clutter
+      max_targets: 12
+      max_range_m: 4.0
+      max_position_std_m: 0.20
+      intake_offset_m: [0.0, 0.0]
+      approach_standoff_m: 0.10
+      tracking_ttl_s: 0.10
+    settings:
+      backend: hsv
+      task: detect
+      label: fuel
+      hsv_lower: [16, 90, 75]
+      hsv_upper: [40, 255, 255]
+      min_area_px: 70
+      morphology_kernel: 3
+      split_round_blobs: true
+      max_detections: 12
+      # After training replace the settings block with your validated TensorRT detector.
+      # backend: tensorrt
+      # task: detect
+      # output_format: yolov8_raw  # YOLO26 one-to-many TopK. Match the manifest.
+      # model_path: ../models/fuel-512/best.engine
+      # labels: [fuel]
+      # input_size: [512, 512]
+      # confidence_threshold: 0.50
+      # max_detections: 12
+      # max_masks: 1

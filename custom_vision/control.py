@@ -38,7 +38,8 @@ def atomic_write(path, text):
 
 
 class RuntimeController:
-    def __init__(self,path,on_change,validate_runtime=None):
+    def __init__(self,path,on_change,validate_runtime=None,*,live_config=None):
+        self.live_config=live_config
         self.path=Path(path).resolve()
         self.on_change=on_change
         self.validate_runtime=validate_runtime
@@ -48,6 +49,72 @@ class RuntimeController:
         with self.lock:
             return yaml.safe_load(self.path.read_text())
 
+    def exposure(self, name, change=None):
+        """A live, camera-wide change, independent of detector or browser selection."""
+        from .device_controls import apply_controls, device_path, exposure_state, exposure_values
+        with self.lock:
+            pipelines = (self.live_config or {}).get("pipelines", [])
+            current = next((p for p in pipelines if p["name"] == name and p.get("enabled", True)), None)
+            if current is None:
+                raise ValueError("Unknown live pipeline")
+            camera = current["camera"]
+            if ("stereo" in camera or camera.get("backend") == "gstreamer" or
+                    camera.get("capture_correction_verified")):
+                raise ValueError("Use camera setup to change synchronized or calibrated timing")
+            path = device_path(camera["source"])
+
+            def linked(p):
+                cam = p["camera"]
+                try:
+                    return cam.get("backend") != "gstreamer" and device_path(cam["source"]) == path
+                except ValueError:
+                    return False
+
+            group = [p for p in pipelines if linked(p)]
+            if any("stereo" in p["camera"] or p["camera"].get("capture_correction_verified") for p in group):
+                raise ValueError("Exposure is shared with a synchronized or timing-verified pipeline")
+            names = [p["name"] for p in group]
+            state = exposure_state(path, camera["fps"])
+            if state is None:
+                raise ValueError("Camera does not advertise standard manual and auto exposure")
+            if change is None:
+                saved = {k: camera["controls"][k] for k in (state["mode_key"], state["time_key"])
+                         if k in camera["controls"]}
+                return dict(state, pipelines=names, configured=saved)
+            if set(change) - {"auto", "ticks"}:
+                raise ValueError("Unexpected exposure option")
+            update = exposure_values(state, change.get("auto"), change.get("ticks"))
+            saved = self.get_config()
+            matching = [p for p in saved["pipelines"] if p["name"] in names]
+            if len(matching) != len(names) or any(
+                    not linked(p) or p["camera"].get("controls", {}) != camera["controls"]
+                    or p["camera"].get("fps", 30) != camera["fps"] for p in matching):
+                raise RuntimeError("Camera settings changed. Refresh before adjusting exposure.")
+            prior = {state["mode_key"]: state["auto_mode"] if state["auto"] else 1}
+            if not state["auto"]:
+                prior[state["time_key"]] = state["ticks"]
+            try:
+                apply_controls(path, update)
+                actual = exposure_state(path, camera["fps"])
+                if not actual or actual["auto"] != change["auto"]:
+                    raise RuntimeError("Camera did not accept the exposure mode")
+                # Some UVC sensors round shutter requests. Persist their readback.
+                applied = exposure_values(actual, actual["auto"], None if actual["auto"] else actual["ticks"])
+                controls = dict(camera["controls"])
+                controls.pop(state["time_key"], None)
+                controls.update(applied)
+                for p in matching:
+                    p["camera"]["controls"] = dict(controls)
+                if controls != camera["controls"]:
+                    atomic_write(self.path, yaml.safe_dump(saved, sort_keys=False))
+            except Exception:
+                apply_controls(path, prior)
+                raise
+            # Reconnect uses the same active camera dictionaries.
+            for p in group:
+                p["camera"]["controls"] = dict(controls)
+            return dict(actual, pipelines=names, configured=applied, saved=True, restart_required=False)
+
     def apply_config(self,data):
         with self.lock:
             if not isinstance(data,dict):
@@ -56,10 +123,39 @@ class RuntimeController:
             clean.pop('field_layout_data',None)
             for pipeline in clean.get('pipelines',[]):
                 if isinstance(pipeline,dict): pipeline.pop('calibration_data',None)
+            prior = self.get_config()
+            detached = []
+            if prior.get("parallel_pair") and clean.get("parallel_pair"):
+                # A shared camera can be replaced from either tab. Do not
+                # silently keep its predecessor's intrinsics, even at 720p.
+                old = {p['name']: p for p in prior['pipelines']}
+                for p in clean.get("pipelines", []):
+                    if not isinstance(p, dict) or not isinstance(p.get("camera"), dict):
+                        continue
+                    prev = old.get(p.get("name"))
+                    if not prev or not prev.get("calibration") or p.get("calibration") != prev["calibration"]:
+                        continue
+                    a, b = self._camera_signature(prev), self._camera_signature(p)
+                    if any(a[key] != b[key] for key in
+                           ("physical_id", "source", "width", "height", "crop", "binning", "focus")):
+                        p["calibration"] = None
+                        detached.append(p["name"])
             normalized=validate_config(clean,self.path.parent)
-            previous={pipeline['name']:pipeline for pipeline in self.get_config()['pipelines']}
+            if prior.get('device_role') and prior['device_role'] != clean.get('device_role'):
+                raise ValueError('Change the physical device role in the local file only')
+            previous={pipeline['name']:pipeline for pipeline in prior['pipelines']}
             verification_reset=[]
             for pipeline,checked in zip(clean['pipelines'],normalized['pipelines']):
+                old_capture = previous.get(pipeline['name'], {})
+                new_camera = pipeline.get("camera", {})
+                old_camera = old_capture.get("camera", {})
+                if (old_capture and new_camera.get('capture_correction_verified') and
+                        (self._camera_signature(old_capture) != self._camera_signature(pipeline)
+                         or any(old_camera.get(key) != new_camera.get(key)
+                                for key in ('mjpeg_grayscale', 'stereo', 'controls', 'v4l2_buffers')))):
+                    for target in (new_camera, checked['camera']):
+                        target['capture_correction_verified'] = False
+                        target['capture_correction_uncertainty_ms'] = None
                 if pipeline['type']!='apriltag' or not isinstance(pipeline.get('poi'),dict):
                     continue
                 old_pipeline=previous.get(pipeline['name'],{})
@@ -80,6 +176,9 @@ class RuntimeController:
             timer.daemon=True
             timer.start()
             message='Saved; camera workers will restart and targets clear briefly.'
+            if detached:
+                message += (' Camera changed for ' + ', '.join(detached)
+                            + '. Previous calibration files are saved. Load matching intrinsics for 3D.')
             if verification_reset:
                 message+=' POI calibration verification cleared for '+', '.join(verification_reset)+'. Validate the new calibration before acknowledging it again.'
             return {'saved':True,'restart_required':True,'message':message,

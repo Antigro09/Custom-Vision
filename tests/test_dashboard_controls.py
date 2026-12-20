@@ -253,3 +253,166 @@ def test_preview_encodes_latest_pending_frame(dashboard):
         dashboard.update(payload(frame_id=i), frame)
     assert get(dashboard, "/frame/front_tags").startswith(b"\xff\xd8")
     assert seen == [99]
+
+
+@pytest.fixture
+def brio_driver(monkeypatch):
+    """USB camera menu with a timer locked in auto mode and quantized readback."""
+    device = dict(auto_exposure=3, exposure_time_absolute=300, writes=[])
+
+    def run(source, action, *values):
+        assert source == "/dev/video0"
+        if action == "--list-ctrls-menus":
+            auto, ticks = device["auto_exposure"], device["exposure_time_absolute"]
+            flags = " flags=inactive" if auto != 1 else ""
+            return f"""
+auto_exposure 0x009a0901 (menu) : min=0 max=3 default=3 value={auto}
+                1: Manual Mode
+                3: Aperture Priority Mode
+exposure_time_absolute 0x009a0902 (int) : min=5 max=2500 step=1 default=156 value={ticks}{flags}
+exposure_dynamic_framerate 0x009a0903 (bool) : default=0 value=0
+"""
+        assert action == "--set-ctrl"
+        device["writes"].append(values[0])
+        for item in values[0].split(","):
+            key, value = item.split("=")
+            if key == "exposure_time_absolute":
+                assert device["auto_exposure"] == 1
+                if device.get("reject"):
+                    raise RuntimeError("Sensor rejected exposure")
+            device[key] = 128 if int(value) == 127 else int(value)
+        return ""
+
+    monkeypatch.setattr(controls, "_run", run)
+    return device
+
+
+@pytest.fixture
+def brio_control(tmp_path, brio_driver):
+    from custom_vision.config import load_config
+    from custom_vision.control import RuntimeController
+
+    path = tmp_path / "camera.yaml"
+    shutil.copyfile("config/jetson-brio.yaml", path)
+    return RuntimeController(path, lambda: pytest.fail("Live change restarted"), live_config=load_config(path))
+
+
+def test_exposure_manual_startup_checks_inactive_timer_before_switching(brio_driver):
+    with pytest.raises(ValueError):
+        controls.apply_controls(0, {"auto_exposure": 1, "exposure_time_absolute": 3000})
+    assert not brio_driver["writes"]
+    saved = {"auto_exposure": 1, "exposure_time_absolute": 83, "exposure_dynamic_framerate": 0}
+    assert controls.apply_controls(0, saved) == saved
+    assert len(brio_driver["writes"]) == 2 and brio_driver["writes"][0] == "auto_exposure=1"
+
+
+def test_exposure_rejects_bad_ticks_before_any_write(brio_control, brio_driver):
+    view = brio_control.exposure("front_tags")
+    assert (view["auto"], view["min"], view["max"], view["ticks"]) == (True, 5, 333, 300)
+    for bad in (None, 4, 334, 5.0, True, "83"):
+        with pytest.raises(ValueError):
+            brio_control.exposure("intake_objects", {"auto": False, "ticks": bad})
+    for bad in ({"auto": True, "ticks": 10}, {"auto": 0}, {"auto": False, "source": 1}):
+        with pytest.raises(ValueError):
+            brio_control.exposure("front_tags", bad)
+    assert brio_driver["writes"] == []
+
+
+def test_exposure_readback_shared_in_memory_on_disk_and_in_auto(brio_control, brio_driver):
+    manual = brio_control.exposure("front_tags", {"auto": False, "ticks": 127})
+    assert manual["ticks"] == 128 and not manual["restart_required"]
+    assert manual["pipelines"] == ["front_tags", "intake_objects"]
+    assert brio_control.exposure("intake_objects")["configured"] == manual["configured"]
+    for cfg in (brio_control.live_config, brio_control.get_config()):
+        assert all(p["camera"]["controls"] == {"auto_exposure": 1, "exposure_time_absolute": 128,
+                                                "exposure_dynamic_framerate": 0} for p in cfg["pipelines"])
+    brio_control.exposure("intake_objects", {"auto": True})
+    for cfg in (brio_control.live_config, brio_control.get_config()):
+        assert all(p["camera"]["controls"] == {"auto_exposure": 3, "exposure_dynamic_framerate": 0}
+                   for p in cfg["pipelines"])
+
+
+def test_exposure_rejects_unavailable_and_timing_verified_cameras(brio_control, brio_driver):
+    for p in brio_control.live_config["pipelines"]:
+        p["enabled"] = False
+    with pytest.raises(ValueError):
+        brio_control.exposure("front_tags", {"auto": True})
+    brio_control.live_config["pipelines"][0]["enabled"] = True
+    brio_control.live_config["pipelines"][1]["camera"]["capture_correction_verified"] = True
+    with pytest.raises(ValueError):
+        brio_control.exposure("front_tags", {"auto": True})
+    assert brio_driver["writes"] == []
+
+
+def test_exposure_rolls_back_on_disk_or_sensor_failure(brio_control, brio_driver, monkeypatch):
+    original = brio_control.path.read_bytes()
+    brio_driver["reject"] = True
+    with pytest.raises(RuntimeError, match="rejected"):
+        brio_control.exposure("front_tags", {"auto": False, "ticks": 80})
+    assert brio_driver["auto_exposure"] == 3
+    brio_driver["reject"] = False
+
+    def disk_error(*args):
+        raise OSError("Read only")
+
+    monkeypatch.setattr("custom_vision.control.atomic_write", disk_error)
+    with pytest.raises(OSError, match="Read only"):
+        brio_control.exposure("front_tags", {"auto": False, "ticks": 80})
+    assert brio_control.path.read_bytes() == original
+    assert brio_driver["auto_exposure"] == 3
+    assert brio_control.exposure("front_tags")["configured"] == {"auto_exposure": 3}
+
+
+def test_live_exposure_http_requires_current_camera_token_and_origin(dashboard, brio_control, brio_driver):
+    dashboard.controller = brio_control
+    path = "/api/exposure/front_tags"
+    change = {"auto": False, "ticks": 83, "boot_id": "abc"}
+    for packet in (payload(False, input_kind="camera"), payload(input_kind="synthetic")):
+        dashboard.update(packet)
+        with pytest.raises(HTTPError) as exc:
+            post(dashboard, path, change)
+        assert exc.value.code == 409
+    dashboard.update(payload(input_kind="camera", boot_id="abc"))
+    assert json.loads(get(dashboard, path))["auto"]
+    for kw in ({"token": False}, {"headers": {"Origin": "https://other.invalid"}}):
+        with pytest.raises(HTTPError) as exc:
+            post(dashboard, path, change, **kw)
+        assert exc.value.code == 403
+    with pytest.raises(HTTPError) as exc:
+        post(dashboard, path, dict(change, boot_id="wrong"))
+    assert exc.value.code == 409 and not brio_driver["writes"]
+    assert post(dashboard, path, change)["ticks"] == 83
+    assert not json.loads(get(dashboard, path))["auto"]
+
+
+def test_dashboard_timing_window_measures_frames_and_expires_without_polling_side_effects(dashboard, monkeypatch):
+    now = [1.]
+    monkeypatch.setattr("custom_vision.dashboard.time.monotonic", lambda: now[0])
+    for i in range(20):
+        now[0] += .25
+        dashboard.update(payload(boot_id="bench-a", latency_ms=i+1, dropped_frames=4+i//10))
+    def recent():
+        return json.loads(get(dashboard, "/api/field-view?timings=1"))["timings"].get("front_tags")
+    assert recent() == {"samples": 20, "seconds": 4.75, "median_ms": 10.5, "p95_ms": 19.,
+                        "max_ms": 20., "skipped": 1}
+    assert "timings" not in dashboard.field_view()
+    now[0] += 10.1
+    assert recent() is None
+    dashboard.update(payload(boot_id="bench-a", latency_ms=33.))
+    dashboard.update(payload(boot_id="bench-b", latency_ms=7.))
+    assert recent()["samples"] == 1 and recent()["max_ms"] == 7.
+    dashboard.update(payload(False))
+    assert recent() is None
+
+
+def test_by_id_discovery_ignores_broken_or_nonvideo_links(tmp_path, monkeypatch):
+    from custom_vision.device_controls import _aliases
+    import custom_vision.device_controls as device
+    (tmp_path / "cam").symlink_to(tmp_path / "video2")
+    (tmp_path / "video2").touch()
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")
+    (tmp_path / "other").symlink_to(tmp_path / "video2")
+    (tmp_path / "gone").symlink_to(tmp_path / "video0")
+    import re
+    monkeypatch.setattr(device, "_DEVICE", re.compile(re.escape(str(tmp_path)) + r"/video\d+"))
+    assert _aliases(tmp_path) == {str(tmp_path / "video2"): [str(tmp_path / "cam"), str(tmp_path / "other")]}

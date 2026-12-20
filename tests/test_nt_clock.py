@@ -30,7 +30,7 @@ def test_server_timestamp_uses_age_and_configured_correction_in_integer_us():
     assert timestamp == 2_466_000
 
 
-@pytest.mark.parametrize("version", ["2023.4.0.0", "2023.4.3.0", "2024.1.1.0", "2024.3.2.1"])
+@pytest.mark.parametrize("version", ["2023.4.0.0", "2023.4.3.0", "2024.1.1.0", "2024.3.2.1", "2026.2.1.1"])
 def test_verified_microsecond_version_family(version):
     assert clock(version).capture_server_us(Instance(), 970_000) == 2_470_000
 

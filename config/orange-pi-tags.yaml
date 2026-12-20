@@ -1,0 +1,30 @@
+# CPU-only profile. Home NT root is intentionally distinct from competition.
+device_role: orange_pi_5_tags
+networktables: {enabled: false, team: 1086, table: /CustomVision/home-orange-pi-tags, period_ms: 10, result_period_ms: 100, java_stream: true}
+max_frame_age_ms: 100
+field_layout: null  # Only the measured home JSON for practice. Null disables field localization.
+dashboard: {enabled: false, host: 127.0.0.1, port: 5801}
+pipelines:
+  - name: front_tags
+    type: apriltag
+    enabled: true
+    camera: {source: 0, backend: v4l2, fourcc: MJPG, mjpeg_grayscale: true, width: 1280, height: 800, fps: 60, controls: {}}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: native
+      mode: 3d
+      detector_device: cpu
+      pose_device: cpu
+      preprocess: cpu
+      tag_family: tag36h11
+      tag_size_m: 0.1651
+      threads: 3
+      quad_decimate: 2.0
+      refine_edges: true
+      max_hamming: 0
+      multitag: true
+      always_single_tag: false
+      max_ambiguity: 0.2
+      max_reprojection_error_px: 3.0
+      min_decision_margin: 30

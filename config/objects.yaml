@@ -1,3 +1,4 @@
+device_role: jetson_objects
 # Dedicated object Jetson template; trained weights and real camera calibration required.
 # Existing AprilTag local.yaml remains unchanged. Do not enable generic COCO benchmark models on robot.
 networktables:

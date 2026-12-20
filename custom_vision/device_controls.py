@@ -96,11 +96,27 @@ def describe_device(source):
             "controls": parse_controls(_run(path, "--list-ctrls-menus"))}
 
 
+def _aliases(directory):
+    aliases = {}
+    for link in sorted(directory.glob("*")):
+        try:
+            target = str(link.resolve(strict=True))
+        except (OSError, RuntimeError):
+            continue  # The camera may have been unplugged during discovery.
+        if _DEVICE.fullmatch(target) and link.is_symlink():
+            aliases.setdefault(target, []).append(str(link))
+    return aliases
+
+
 def discover_devices():
     devices = []
+    aliases = _aliases(Path("/dev/v4l/by-id"))
     for path in sorted(Path("/dev").glob("video[0-9]*")):
         try:
-            devices.append(describe_device(str(path)))
+            device = describe_device(str(path))
+            if str(path) in aliases:
+                device["aliases"] = aliases[str(path)]
+            devices.append(device)
         except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
             devices.append({"source": str(path), "name": path.name, "modes": [], "controls": [], "error": str(exc)})
     return {"available": shutil.which("v4l2-ctl") is not None, "devices": devices,
@@ -129,18 +145,69 @@ def validate_controls(controls, descriptors):
 
 
 def apply_controls(source, controls):
-    """Validate an entire batch before applying it; return driver readback.
-
-Automatic exposure/white balance should be disabled and saved before changing
-manual controls if the driver currently marks those manual controls inactive.
-"""
+    """Validate the whole batch before even the first mode switch."""
     if not controls:
         return {}
     path = device_path(source)
     descriptors = parse_controls(_run(path, "--list-ctrls-menus"))
+    # A saved manual setting must also work after booting in auto mode.
+    # Validate the timer range before switching, then check writability again.
+    for mode, timer in (("auto_exposure", "exposure_time_absolute"),
+                        ("exposure_auto", "exposure_absolute")):
+        if controls.get(mode) != 1 or timer not in controls:
+            continue
+        by_name = {item["name"]: item for item in descriptors}
+        if by_name.get(timer, {}).get("flags") == ["inactive"]:
+            staged = [dict(d, writable=True) if d["name"] == timer else d for d in descriptors]
+            validate_controls(controls, staged)
+            prior = by_name[mode]["value"]
+            _run(path, "--set-ctrl", f"{mode}=1")
+            try:
+                rest = {k: v for k, v in controls.items() if k != mode}
+                actual = apply_controls(path, rest)
+                return {mode: 1, **actual}
+            except Exception:
+                _run(path, "--set-ctrl", f"{mode}={prior}")
+                raise
     values = validate_controls(controls, descriptors)
     # Drivers commonly need auto flags first. All names came from enumeration.
     names = sorted(values, key=lambda name: ("auto" not in name, name))
     _run(path, "--set-ctrl", ",".join(f"{name}={values[name]}" for name in names))
     actual = {item["name"]: item.get("value") for item in parse_controls(_run(path, "--list-ctrls-menus"))}
     return {name: actual.get(name) for name in names}
+
+
+def exposure_state(source, fps):
+    """Describe standard V4L2 exposure controls in units of 100 microseconds."""
+    controls = {item["name"]: item for item in parse_controls(_run(source, "--list-ctrls-menus"))}
+    mode = controls.get("auto_exposure") or controls.get("exposure_auto")
+    timer = controls.get("exposure_time_absolute") or controls.get("exposure_absolute")
+    if not mode or not timer or not mode["writable"] or "1" not in mode["menu"]:
+        return None
+    # V4L2 enumerates 0 = auto, 1 = manual, 2 = shutter priority, 3 = aperture priority.
+    automatic = next((m for m in (mode.get("value"), 3, 0)
+                      if m in (3, 0) and str(m) in mode["menu"]), None)
+    if (automatic is None or mode.get("value") not in (0, 1, 3)
+            or timer["type"] != "int" or not {"value", "min", "max"} <= timer.keys()
+            or (not timer["writable"] and timer["flags"] != ["inactive"])):
+        return None
+    lo, step = max(1, timer["min"]), max(1, timer["step"])
+    # Never request a manual integration longer than one configured frame.
+    hi = min(timer["max"], int(10000 / fps))
+    lo += (timer["min"] - lo) % step
+    hi -= (hi - lo) % step
+    if hi < lo:
+        return None
+    return {"mode_key": mode["name"], "time_key": timer["name"], "auto_mode": automatic,
+            "auto": mode["value"] != 1, "ticks": timer["value"], "min": lo, "max": hi, "step": step}
+
+
+def exposure_values(state, auto, ticks=None):
+    if type(auto) is not bool or (auto and ticks is not None):
+        raise ValueError("Select automatic exposure or supply a manual exposure")
+    if auto:
+        return {state["mode_key"]: state["auto_mode"]}
+    if (type(ticks) is not int or not state["min"] <= ticks <= state["max"]
+            or (ticks - state["min"]) % state["step"]):
+        raise ValueError("Exposure is outside the camera range or the frame period")
+    return {state["mode_key"]: 1, state["time_key"]: ticks}

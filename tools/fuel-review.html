@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>1086 · FUEL Review</title>
+<link rel="stylesheet" href="fuel-review.css">
+<script defer src="fuel-review.js"></script>
+</head>
+<body>
+<header>
+  <h1><span>1086</span> FUEL Review</h1>
+  <button id="open">Open session…</button>
+  <input id="folder" type="file" webkitdirectory multiple hidden>
+  <div id="name">Local files only</div>
+  <button id="save" disabled>Export review</button>
+</header>
+<main>
+  <section>
+    <div class="bar"><b id="frame">Left camera</b><span id="quality" role="status">No session open</span>
+      <label><input type="checkbox" id="magnify" checked> 3× loupe</label>
+    </div>
+    <div id="viewport">
+      <div id="empty">
+        <svg viewBox="0 0 120 90" width="108" aria-hidden="true">
+          <g stroke="#8995a1" stroke-width="2" fill="none"><path d="M5 24V6h18M96 6h18v18M114 65v18H96M24 83H5V65"/><path d="M37 27H71V61H37Z" stroke="#ffc640"/><circle cx="54" cy="44" r="14" fill="#ffc640" stroke="none"/></g>
+        </svg>
+        <h2>Review one camera session</h2>
+        <p>Open the folder with <code>session.json</code>, <code>frames.jsonl</code> and both camera views. Draw one box per visible ball in the left image.</p>
+        <button id="choose" class="primary">Choose a folder…</button>
+        <p>Everything stays on this computer.</p>
+      </div>
+      <canvas id="view" hidden aria-label="Left image for drawing boxes"></canvas>
+      <canvas id="loupe" width="170" height="170" hidden aria-hidden="true"></canvas>
+    </div>
+    <div class="bar foot"><button id="prev" disabled>←</button><button id="next" disabled>→</button>
+      <span id="index">0 / 0</span><input id="seek" type="range" aria-label="Frame" value="0" min="0" max="0" disabled>
+      <button id="skip" disabled>Next unreviewed</button>
+    </div>
+  </section>
+  <aside>
+    <h2>Session</h2>
+    <div id="group">No images</div>
+    <progress id="bar" value="0" max="1"></progress>
+    <div id="count">0 reviewed</div>
+    <hr>
+    <h2>Annotations <span id="n">0</span></h2>
+    <div id="instructions">Drag across each ball. Boxes can overlap. Right-click a box to remove it or select its row below.</div>
+    <div id="boxes"></div>
+    <div class="actions"><button id="undo" disabled>Undo</button><button id="discard" disabled>Revert frame</button></div>
+    <button id="confirm" disabled class="primary">Accept boxes &amp; next</button>
+    <button id="negative" disabled>Confirm empty &amp; next</button>
+    <p id="prompt" role="alert"></p>
+    <hr>
+    <small>Use ← → to browse, Enter to accept boxes and ⌘/Ctrl Z to undo. Export changes before closing. The review file contains labels and hashes only.</small>
+  </aside>
+</main>
+</body></html>

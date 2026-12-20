@@ -718,3 +718,163 @@ def test_uvc_aliases_share_one_reader_and_reject_conflicting_modes(monkeypatch):
     second['camera']['fps']=60
     with pytest.raises(ValueError,match='identical camera settings'):
         app.validate_runtime(config)
+
+
+@pytest.mark.parametrize("bad", [True, 0, 1.5, 3, "2"])
+def test_brio_driver_buffers_are_small_bounded_integers(tmp_path, bad):
+    cfg = base_config()
+    cfg["pipelines"][0]["camera"].update(backend="v4l2", v4l2_buffers=bad)
+    with pytest.raises(ValueError, match="v4l2_buffers"):
+        load_config(write_config(tmp_path, cfg))
+
+
+def test_buffer_control_only_for_uvc_and_parallel_switch_requires_bool(tmp_path):
+    cfg = base_config()
+    cfg["pipelines"][0]["camera"].update(backend="gstreamer", v4l2_buffers=2)
+    with pytest.raises(ValueError, match="V4L2"):
+        load_config(write_config(tmp_path, cfg))
+    cfg["pipelines"][0]["camera"].update(backend="v4l2", source="recording.mp4")
+    with pytest.raises(ValueError, match="V4L2"):
+        load_config(write_config(tmp_path, cfg))
+    cfg["pipelines"][0]["camera"]["source"] = 0
+    cfg["parallel_pair"] = "no"
+    with pytest.raises(ValueError, match="parallel_pair"):
+        load_config(write_config(tmp_path, cfg))
+
+
+@pytest.mark.parametrize("slots", [None, 1, 2])
+def test_driver_slots_do_not_create_an_application_queue(monkeypatch, slots):
+    props = {}
+    cap = FakeCamera([])
+    cap.isOpened = lambda: True
+    cap.set = lambda k, v: props.update({k: v}) or True
+    monkeypatch.setattr(app, "physical_device", lambda *_: None)
+    monkeypatch.setattr(app.cv2, "VideoCapture", lambda *_: cap)
+    monkeypatch.setattr(app, "LatestFrameCapture", lambda c: ("latest", c))
+    settings = dict(source=0, backend="v4l2", width=1280, height=720, fps=30)
+    if slots is not None:
+        settings["v4l2_buffers"] = slots
+    assert app.open_camera(settings) == ("latest", cap)
+    assert props[app.cv2.CAP_PROP_BUFFERSIZE] == (slots or 1)
+
+
+def shared_runtime(monkeypatch, tags, objects, frames, *, reverse=False, overlap=True):
+    cfg = base_config()
+    cfg["parallel_pair"] = overlap
+    cfg["networktables"] = {"enabled": False}
+    cfg["dashboard"] = {"enabled": False}
+    cfg["pipelines"].append(dict(name="fuel", type="object", camera={"source": 0},
+                                  settings={"backend": "tensorrt"}))
+    if reverse:
+        cfg["pipelines"].reverse()
+    monkeypatch.setattr(app, "make_detector", lambda p, _: tags if p["type"] == "apriltag" else objects)
+    camera = FakeCamera((True, frame) for frame in frames)
+    opened = []
+    monkeypatch.setattr(app, "open_camera", lambda _: opened.append(camera) or camera)
+    rt = app.Runtime(cfg, max_frames=len(frames))
+    rt.publisher.close()
+    rt.publisher = RecordingPublisher()
+    assert len(rt.groups) == 1
+    rt.camera_worker(next(iter(rt.groups.values())))
+    assert opened == [camera] and camera.released
+    return rt
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_shared_pair_overlaps_on_identical_images_and_joins_each_frame(monkeypatch, reverse):
+    frames = [np.full((64, 64, 3), i, np.uint8) for i in range(6)]
+    barrier = threading.Barrier(2)
+    done = []
+
+    class Detector:
+        def process(self, frame):
+            number = int(frame[0, 0, 0])
+            assert frame is frames[number]
+            assert len(done) == 2 * number
+            barrier.wait(timeout=2)
+            done.append(number)
+            return []
+
+    rt = shared_runtime(monkeypatch, Detector(), Detector(), frames, reverse=reverse)
+    assert not rt.had_error
+    assert done == [i for i in range(len(frames)) for _ in range(2)]
+    packets = rt.publisher.payloads
+    assert len(packets) == 2 * len(frames)
+    for i in range(len(frames)):
+        pair = packets[2*i:2*i+2]
+        assert {p["pipeline"] for p in pair} == {"fuel", "front_tags"}
+        assert {p["frame_id"] for p in pair} == {i}
+        assert len({p["capture_monotonic_us"] for p in pair}) == 1
+        assert all(p["connected"] for p in pair)
+
+
+@pytest.mark.parametrize("failed", ["front_tags", "fuel"])
+def test_paired_failure_clears_one_pipeline_and_next_pair_recovers(monkeypatch, failed):
+    class Fault:
+        def process(self, frame):
+            if not frame.any():
+                raise RuntimeError("test detector unavailable")
+            return []
+
+    tags, fuel = (Fault(), FakeDetector()) if failed == "front_tags" else (FakeDetector(), Fault())
+    frames = [np.full((24, 32, 3), i, np.uint8) for i in range(2)]
+    rt = shared_runtime(monkeypatch, tags, fuel, frames)
+    errors = [p for p in rt.publisher.payloads if not p["connected"]]
+    assert len(rt.publisher.payloads) == 4 and len(errors) == 1
+    assert errors[0]["pipeline"] == failed and errors[0]["frame_id"] == 0
+    assert errors[0]["detections"] == [] and not errors[0]["objects"]["valid"]
+    assert rt.had_error
+
+
+def test_pair_remains_serial_unless_enabled(monkeypatch):
+    calls = []
+    class Detector:
+        def process(self, frame):
+            calls.append(threading.current_thread())
+            return []
+
+    rt = shared_runtime(monkeypatch, Detector(), Detector(), [np.zeros((20, 20, 3), np.uint8)], overlap=False)
+    assert calls == [threading.current_thread()] * 2
+    assert [p["pipeline"] for p in rt.publisher.payloads] == ["front_tags", "fuel"]
+
+
+def test_brio_profile_reports_paired_samples_without_network_or_preview(monkeypatch):
+    from custom_vision import profile_camera
+
+    cfg = load_config("config/jetson-brio.yaml")
+    tags, objects = cfg["pipelines"]
+    assert tags["camera"] == objects["camera"]
+    assert cfg["parallel_pair"] and not cfg["networktables"]["enabled"]
+    assert tags["camera"]["controls"] == {"auto_exposure": 3, "exposure_dynamic_framerate": 0}
+    assert objects["settings"]["input_size"] == [512, 512]
+    assert tags["settings"]["quad_decimate"] == 2.
+    frames = [np.zeros((24, 32, 3), np.uint8)] * 7
+    camera = FakeCamera((True, image) for image in frames)
+    monkeypatch.setattr(app, "open_camera", lambda _: camera)
+    monkeypatch.setattr(app, "make_detector", lambda *_: FakeDetector())
+    monkeypatch.setattr(app, "Dashboard", lambda *_a, **_k: pytest.fail("UI should be disabled"))
+    code, report = profile_camera.run("config/jetson-brio.yaml", 5, 2)
+    assert code == 0 and report["paired_observations"] == 5
+    assert all(row["sampled"] == 5 for row in report["cameras"])
+
+
+def test_slowest_full_window_counts_only_new_packets():
+    from custom_vision.profile_camera import slowest_window
+
+    assert slowest_window([0, .8], 1) is None
+    assert slowest_window([0, .5, 1, 1.5, 2], 1) == 2
+    assert slowest_window([0, .5, .75, 2, 2.5], 1) == 0
+    assert slowest_window([0, 1, 3, 6, 7, 11], 10) == .4
+
+
+def test_processed_fps_window_absorbs_jitter_but_reports_real_slowdown_and_resets():
+    state = {}
+    for i in range(61):
+        rate = app.processed_fps(state, 10. + i / 30 + (i % 2) * .007)
+    assert rate == pytest.approx(30., abs=.3)
+    for i in range(1, 18):
+        rate = app.processed_fps(state, 12. + i / 15)
+    assert rate == pytest.approx(15.)
+    assert len(state["completion_times"]) <= 17
+    state["failed"] = True
+    assert app.processed_fps(state, 19.) == 0.

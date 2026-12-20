@@ -104,9 +104,9 @@ def check_frame(found, ids, *, mode, require_single, localization_result=None, p
 
 def measure(backend, mode, decimate, cameras, frames, warmup, preprocess='cpu', noise=False,
             device='cpu', contrast=5, localization=False, pose_device='cpu', poi=False,
-            round_index=0, barrier_timeout=120.):
-    if frames < 1 or warmup < 0 or cameras not in (1, 2) or not np.isfinite(barrier_timeout) or barrier_timeout <= 0:
-        raise ValueError('positive frames/timeout, nonnegative warmup and 1 or 2 cameras required')
+            round_index=0, barrier_timeout=120., *, mono=False, threads=2):
+    if frames < 1 or warmup < 0 or cameras not in (1, 2, 3, 4) or threads not in range(1, 7) or not np.isfinite(barrier_timeout) or barrier_timeout <= 0:
+        raise ValueError('positive frames/timeout, nonnegative warmup and 1-4 cameras and 1-6 threads required')
     if pose_device not in ('cpu', 'cuda') or backend not in ('native', 'pupil'):
         raise ValueError('unsupported pose device or detector backend')
     if (pose_device == 'cuda' or device == 'cuda' or preprocess == 'cuda') and backend != 'native':
@@ -117,7 +117,7 @@ def measure(backend, mode, decimate, cameras, frames, warmup, preprocess='cpu', 
         raise ValueError('localization and POI use their own calibrated 3d scene')
     image, ids = scene(noise=noise)
     calibration = dict(width=1280, height=800, camera_matrix=[[950,0,640],[0,950,400],[0,0,1]], dist_coeffs=[0]*5)
-    settings = dict(backend=backend, mode=mode, quad_decimate=decimate, threads=2, preprocess=preprocess,
+    settings = dict(backend=backend, mode=mode, quad_decimate=decimate, threads=threads, preprocess=preprocess,
                     min_decision_margin=30, detector_device=device, pose_device=pose_device,
                     min_white_black_diff=contrast)
     layout = None
@@ -126,6 +126,8 @@ def measure(backend, mode, decimate, cameras, frames, warmup, preprocess='cpu', 
         image, calibration, layout = fixture()
         ids = [7, 12, 20]
         settings.update(max_ambiguity=.3)
+    if mono and image.ndim == 3:
+        image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     # Runtime factory owns the optimization and native solver callbacks. The
     # requested mapped/POI modes determine which correctness outputs are required.
     skip_single_when_multi = localization and not poi
@@ -205,6 +207,7 @@ def measure(backend, mode, decimate, cameras, frames, warmup, preprocess='cpu', 
                         timing['joint_cuda_' + key] = float(val)
                 for key, val in timing.items(): stages.setdefault(key, []).append(val)
             return dict(worker=index, samples_ms=samples, stages_ms=stages, elapsed_s=elapsed,
+                        effective_threads=getattr(detector, 'effective_threads', threads),
                         validation_samples_ms=validation_samples, validation_excluded_from_latency_and_fps=True,
                         correct_frames=correct, failure_examples=failures, first_warmup_ms=startup_ms)
         except BaseException:
@@ -224,14 +227,16 @@ def measure(backend, mode, decimate, cameras, frames, warmup, preprocess='cpu', 
     pooled_stages = {name: describe([v for r in results for v in r['stages_ms'].get(name, [])])
                      for name in stage_names}
     summary = describe(timings)
+    effective_threads = results[0]['effective_threads']
     return dict(scene='mapped_three_tags' if localization or poi else ('pixel_noise_stress' if noise else 'structured'),
                 backend=backend, mode=mode, preprocess=preprocess, detector_device=device, pose_device=pose_device,
                 min_white_black_diff=contrast, includes_localization=localization, includes_poi=poi,
                 skip_single_when_multi=skip_single_when_multi,
-                quad_decimate=decimate, threads_per_camera=2, cameras=cameras, round=round_index,
+                quad_decimate=decimate, requested_threads_per_camera=threads,
+                threads_per_camera=effective_threads, mono=mono, cameras=cameras, round=round_index,
                 frames_per_camera=frames, warmup_frames=warmup, image_size=[image.shape[1], image.shape[0]], tag_ids=ids,
                 fixture_sha256=hashlib.sha256(image.tobytes()).hexdigest(), calibration=calibration,
-                effective_pipeline_settings=settings, robot_to_camera=mount if localization or poi else None,
+                effective_pipeline_settings=dict(settings,threads=effective_threads), robot_to_camera=mount if localization or poi else None,
                 poi_fixture={'tag_id': 7, 'offset_m': [0, 0, .1], 'max_ambiguity': .3,
                              'max_reprojection_error_px': 3., 'calibration_verified_for_synthetic_fixture_only': True} if poi else None,
                 **{k: round(v, 3) for k, v in summary.items() if k != 'count'},
@@ -270,7 +275,9 @@ def main(argv=None):
     parser.add_argument('--backend', choices=['pupil','native'], default='native')
     parser.add_argument('--mode', choices=['2d','3d'], default='3d')
     parser.add_argument('--decimate', type=float, default=2)
-    parser.add_argument('--cameras', type=int, choices=[1,2], default=2)
+    parser.add_argument('--cameras', type=int, choices=[1,2,3,4], default=2)
+    parser.add_argument('--mono', action='store_true', help='Supply decoded grayscale pixels, as on Orange Pi')
+    parser.add_argument('--threads', type=int, choices=range(1,7), default=2)
     parser.add_argument('--frames', type=int, default=100)
     parser.add_argument('--warmup', type=int, default=10)
     parser.add_argument('--preprocess', choices=['cpu','cuda'], default='cpu')
@@ -300,7 +307,9 @@ def main(argv=None):
         parser.error('CUDA pose requires a compiled native CUDA solver and real GPU')
     results = [measure(args.backend, args.mode, args.decimate, args.cameras, args.frames, args.warmup,
                        args.preprocess, args.noise_stress, args.detector_device, args.min_white_black_diff,
-                       args.localization, args.pose_device, args.poi, i, args.barrier_timeout) for i in range(args.rounds)]
+                       args.localization, args.pose_device, args.poi, i, args.barrier_timeout,
+                       **({"mono":args.mono, "threads":args.threads} if args.mono or args.threads != 2 else {}))
+               for i in range(args.rounds)]
     after = metadata()
     if before['source_sha256'] != after['source_sha256'] or before['native_binary_sha256'] != after['native_binary_sha256']:
         raise RuntimeError('Source or native binary changed during benchmark; discard results')

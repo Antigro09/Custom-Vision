@@ -269,3 +269,23 @@ def test_http_save_returns_before_reload_and_subsequent_server_reads_saved_confi
         assert setup["config"]["pipelines"][0]["preview"]["rotation_deg"] == 270
     finally:
         replacement.close()
+
+
+@pytest.mark.parametrize('key,value', [('source', 2), ('width', 1280), ('height', 800), ('fps', 25)])
+def test_camera_change_detaches_only_stale_intrinsics_in_paired_mode(controller, key, value):
+    instance, _ = controller
+    instance.upload_calibration('front_tags', calibration())
+    data = instance.get_config()
+    data['parallel_pair'] = True
+    instance.apply_config(data)
+    ref = data['pipelines'][0]['calibration']
+    data['pipelines'][0]['camera'][key] = value
+    result = instance.apply_config(data)
+    assert data['pipelines'][0]['calibration'] == ref
+    assert (instance.path.parent / ref).exists()
+    saved = instance.get_config()['pipelines'][0]
+    if key == 'fps':
+        assert saved['calibration'] == ref
+    else:
+        assert saved['calibration'] is None
+        assert 'matching intrinsics' in result['message']

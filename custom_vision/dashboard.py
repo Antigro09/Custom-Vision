@@ -4,10 +4,12 @@ Inference calls update() only to replace references. Overlay drawing, resizing,
 rotation and JPEG compression happen on a separate worker, and stop when there
 are no viewers. Preview orientation never changes detector/calibration geometry.
 """
-from collections import defaultdict
+from collections import defaultdict, deque
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
+import statistics
 from pathlib import Path
 import re
 import secrets
@@ -34,12 +36,26 @@ _MAX_BODY = 1024 * 1024
 _NAME = re.compile(r"[\w-]+$")
 
 
+def _timing_window(samples, now):
+    # Summarize only when requested by a browser. The worker stores no images here.
+    valid = [s for s in samples if now - s[0] <= 10]
+    if not valid:
+        return None
+    latency = sorted(s[1] for s in valid)
+    return {"samples": len(valid), "seconds": round(valid[-1][0] - valid[0][0], 2),
+            "median_ms": round(statistics.median(latency), 3),
+            "p95_ms": round(latency[math.ceil(len(valid) * .95) - 1], 3),
+            "max_ms": round(latency[-1], 3),
+            "skipped": max(0, valid[-1][2] - valid[0][2])}
+
+
 class Dashboard:
     def __init__(self, config, controller=None, calibration_jobs=None):
         self.lock = threading.Lock()
         self.condition = threading.Condition(self.lock)
         self.results = {}
         self._received_at = {}
+        self._timings = defaultdict(lambda: deque(maxlen=2401))
         self._field_layout = None
         self._mounts = {}
         self.images = {}
@@ -97,13 +113,17 @@ class Dashboard:
                             data = dict(owner.results)
                         self.send_json(data)
                     elif path == "/api/field-view":
-                        self.send_json(owner.field_view())
+                        self.send_json(owner.field_view(include_timings=target.query == 'timings=1'))
                     elif path.startswith("/api/calibration/"):
                         result = owner.calibration_get(path, target.query)
                         if isinstance(result, dict) and "body" in result:
                             self.send_body(200, result["body"], result["content_type"], result["file_name"])
                         else:
                             self.send_json(result)
+                    elif path.startswith("/api/exposure/"):
+                        with owner._writes:
+                            data = owner.exposure(path)
+                        self.send_json(data)
                     elif path == "/api/config":
                         data = owner.controller.get_config() if owner.controller else {"dashboard": owner.config}
                         self.send_json({"config": data, "csrf_token": owner._csrf,
@@ -150,7 +170,7 @@ class Dashboard:
             def do_POST(self):
                 path = urlsplit(self.path).path
                 calibration_request = path.startswith("/api/calibration/")
-                if path not in {"/api/config", "/api/calibration", "/api/field-layout"} and not calibration_request:
+                if path not in {"/api/config", "/api/calibration", "/api/field-layout"} and not (calibration_request or path.startswith("/api/exposure/")):
                     self.send_json({"error": "Not found"}, 404)
                     return
                 if calibration_request:
@@ -200,6 +220,8 @@ class Dashboard:
                     with owner._writes:
                         if calibration_request:
                             result = owner.calibration_post(path, data)
+                        elif path.startswith("/api/exposure/"):
+                            result = owner.exposure(path, data)
                         elif path == "/api/config":
                             result = owner.controller.apply_config(data)
                         elif path == "/api/calibration":
@@ -233,6 +255,22 @@ class Dashboard:
         self.encoder_thread = threading.Thread(target=self._encode_loop, name="vision-preview", daemon=True)
         self.thread.start()
         self.encoder_thread.start()
+
+    def exposure(self, path, data=None):
+        name = unquote(path[len("/api/exposure/"):])
+        if (not _NAME.fullmatch(name) or not hasattr(self.controller, "exposure")
+                or self.config.get("calibration_only") or self.config.get("offline_preview")):
+            raise ValueError("Exposure requires a live camera")
+        with self.lock:
+            packet = self.results.get(name, {})
+            if self._stopped or not packet.get("connected") or packet.get("input_kind") != "camera":
+                raise RuntimeError("Camera disconnected")
+            if data is not None:
+                if not packet.get("boot_id") or data.get("boot_id") != packet["boot_id"]:
+                    raise RuntimeError("Vision restarted. Refresh before changing exposure.")
+                data = {k: v for k, v in data.items() if k != "boot_id"}
+        # No camera I/O or disk writes while holding the publication lock.
+        return self.controller.exposure(name, data)
 
     def calibration_get(self, path, query=""):
         manager = self.calibration_jobs
@@ -356,7 +394,7 @@ class Dashboard:
             self._field_layout = checked_layout
             self._mounts = checked_mounts
 
-    def field_view(self):
+    def field_view(self, *, include_timings=False):
         """Return coherent results and host receipt ages without altering packets.
 
         Receipt age describes dashboard liveness, not synchronized capture age.
@@ -368,8 +406,13 @@ class Dashboard:
             ages = {name: (max(0., (now - self._received_at[name]) * 1000)
                            if name in self._received_at else None)
                     for name in results}
-            return {"version": 1, "results": results, "receipt_age_ms": ages,
+            view = {"version": 1, "results": results, "receipt_age_ms": ages,
                     "field_layout": self._field_layout, "mounts": self._mounts}
+            if include_timings:
+                windows = {k: tuple(samples) for k, samples in self._timings.items()}
+        if include_timings:
+            view["timings"] = {k: _timing_window(samples, now) for k, samples in windows.items()}
+        return view
 
     def update(self, payload, frame=None):
         """O(1) handoff; caller must never mutate payload/frame after this call."""
@@ -377,9 +420,15 @@ class Dashboard:
         with self.condition:
             if self._stopped:
                 return
+            if self.results.get(name, {}).get("boot_id") != payload.get("boot_id"):
+                self._timings.pop(name, None)
             self.results[name] = payload
             self._received_at[name] = time.monotonic()
+            value = payload.get("latency_ms")
+            if payload.get("connected") and isinstance(value, (int, float)) and math.isfinite(value) and value >= 0:
+                self._timings[name].append((self._received_at[name], value, payload.get("dropped_frames", 0)))
             if not payload.get("connected", False):
+                self._timings.pop(name, None)
                 self._epochs[name] += 1
                 self._pending.pop(name, None)
                 self.images.pop(name, None)
