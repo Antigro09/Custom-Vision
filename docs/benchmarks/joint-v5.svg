@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1150" height="696" viewBox="0 0 1150 696" role="img" aria-labelledby="heading desc">
+<title id="heading">Robot detection on the same frames</title>
+<desc id="desc">Bar lengths range from zero to 100 percent. Across 521 frames standard V5 leads on recall. Across fourteen new matches calibrated V5 meets both targets by two extra matches to labeled robots over V4. Detailed values follow in the tables.</desc>
+<rect width="1150" height="696" fill="#f6f8fb"/>
+<g font-family="Arial, Helvetica, sans-serif" fill="#132d45" style="font-variant-numeric:tabular-nums">
+<text x="42" y="38" font-size="14" font-weight="700" fill="#47627b" text-anchor="start">1086    /    VISION     •     DESKTOP REPLAY</text>
+<text x="42" y="81" font-size="34" font-weight="700" fill="#142b41" text-anchor="start">Which robots did we find?</text>
+<text x="1108" y="77" font-size="17" font-weight="400" fill="#425d77" text-anchor="end">512 px    ·    Confidence ≥ 0.25    ·    IoU ≥ 0.50</text>
+<path d="M42 106H1108" stroke="#cdd7e1"/>
+<text x="42" y="141" font-size="23" font-weight="700" fill="#142b41" text-anchor="start">All onboard footage</text>
+<text x="1108" y="141" font-size="17" font-weight="400" fill="#4c657c" text-anchor="end">521 frames  /  502 robot appearances</text>
+<text x="42" y="182" font-size="15" font-weight="700" fill="#526b81" text-anchor="start">Detector</text>
+<text x="242" y="182" font-size="15" font-weight="700" fill="#526b81" text-anchor="start">Precision</text>
+<text x="615" y="182" font-size="15" font-weight="700" fill="#526b81" text-anchor="start">Recall</text>
+<text x="1051" y="182" font-size="15" font-weight="700" fill="#526b81" text-anchor="end">Found</text>
+<text x="1108" y="182" font-size="15" font-weight="700" fill="#526b81" text-anchor="end">Extra</text>
+<text x="42" y="220" font-size="19" font-weight="700" fill="#516a86" text-anchor="start">V3</text>
+<rect x="242" y="208" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="208" width="181.6" height="12" rx="3" fill="#516a86"/>
+<text x="557" y="220" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">75.7%</text>
+<rect x="615" y="208" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="208" width="81.8" height="12" rx="3" fill="#516a86"/>
+<text x="930" y="220" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">34.1%</text>
+<text x="1051" y="220" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">171</text>
+<text x="1108" y="220" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">55</text>
+<text x="42" y="260" font-size="19" font-weight="700" fill="#516a86" text-anchor="start">V4</text>
+<rect x="242" y="248" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="248" width="145.3" height="12" rx="3" fill="#516a86"/>
+<text x="557" y="260" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">60.6%</text>
+<rect x="615" y="248" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="248" width="94.7" height="12" rx="3" fill="#516a86"/>
+<text x="930" y="260" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">39.4%</text>
+<text x="1051" y="260" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">198</text>
+<text x="1108" y="260" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">129</text>
+<text x="42" y="300" font-size="19" font-weight="700" fill="#006d61" text-anchor="start">V5</text>
+<rect x="242" y="288" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="288" width="184.3" height="12" rx="3" fill="#006d61"/>
+<text x="557" y="300" font-size="19" font-weight="700" fill="#006d61" text-anchor="end">76.8%</text>
+<rect x="615" y="288" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="288" width="107.6" height="12" rx="3" fill="#006d61"/>
+<text x="930" y="300" font-size="19" font-weight="700" fill="#006d61" text-anchor="end">44.8%</text>
+<text x="1051" y="300" font-size="18" font-weight="700" fill="#006d61" text-anchor="end">225</text>
+<text x="1108" y="300" font-size="18" font-weight="700" fill="#006d61" text-anchor="end">68</text>
+<text x="42" y="340" font-size="19" font-weight="700" fill="#3056af" text-anchor="start">V5 calibrated</text>
+<rect x="242" y="328" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="328" width="193.1" height="12" rx="3" fill="#3056af"/>
+<text x="557" y="340" font-size="19" font-weight="700" fill="#3056af" text-anchor="end">80.5%</text>
+<rect x="615" y="328" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="328" width="98.5" height="12" rx="3" fill="#3056af"/>
+<text x="930" y="340" font-size="19" font-weight="700" fill="#3056af" text-anchor="end">41.0%</text>
+<text x="1051" y="340" font-size="18" font-weight="700" fill="#3056af" text-anchor="end">206</text>
+<text x="1108" y="340" font-size="18" font-weight="700" fill="#3056af" text-anchor="end">50</text>
+<path d="M42 363H1108" stroke="#cdd7e1"/>
+<text x="42" y="404" font-size="23" font-weight="700" fill="#142b41" text-anchor="start">14 new matches only</text>
+<text x="1108" y="404" font-size="17" font-weight="400" fill="#4c657c" text-anchor="end">323 of the same frames  /  321 appearances</text>
+<text x="42" y="445" font-size="15" font-weight="700" fill="#526b81" text-anchor="start">Detector</text>
+<text x="242" y="445" font-size="15" font-weight="700" fill="#526b81" text-anchor="start">Precision</text>
+<text x="615" y="445" font-size="15" font-weight="700" fill="#526b81" text-anchor="start">Recall</text>
+<text x="1051" y="445" font-size="15" font-weight="700" fill="#526b81" text-anchor="end">Found</text>
+<text x="1108" y="445" font-size="15" font-weight="700" fill="#526b81" text-anchor="end">Extra</text>
+<text x="42" y="483" font-size="19" font-weight="700" fill="#516a86" text-anchor="start">V3</text>
+<rect x="242" y="471" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="471" width="179.6" height="12" rx="3" fill="#516a86"/>
+<text x="557" y="483" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">74.8%</text>
+<rect x="615" y="471" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="471" width="77.8" height="12" rx="3" fill="#516a86"/>
+<text x="930" y="483" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">32.4%</text>
+<text x="1051" y="483" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">104</text>
+<text x="1108" y="483" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">35</text>
+<text x="42" y="523" font-size="19" font-weight="700" fill="#516a86" text-anchor="start">V4</text>
+<rect x="242" y="511" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="511" width="150.0" height="12" rx="3" fill="#516a86"/>
+<text x="557" y="523" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">62.5%</text>
+<rect x="615" y="511" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="511" width="89.7" height="12" rx="3" fill="#516a86"/>
+<text x="930" y="523" font-size="19" font-weight="700" fill="#516a86" text-anchor="end">37.4%</text>
+<text x="1051" y="523" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">120</text>
+<text x="1108" y="523" font-size="18" font-weight="700" fill="#516a86" text-anchor="end">72</text>
+<text x="42" y="563" font-size="19" font-weight="700" fill="#006d61" text-anchor="start">V5</text>
+<rect x="242" y="551" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="551" width="178.7" height="12" rx="3" fill="#006d61"/>
+<text x="557" y="563" font-size="19" font-weight="700" fill="#006d61" text-anchor="end">74.4%</text>
+<rect x="615" y="551" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="551" width="100.2" height="12" rx="3" fill="#006d61"/>
+<text x="930" y="563" font-size="19" font-weight="700" fill="#006d61" text-anchor="end">41.7%</text>
+<text x="1051" y="563" font-size="18" font-weight="700" fill="#006d61" text-anchor="end">134</text>
+<text x="1108" y="563" font-size="18" font-weight="700" fill="#006d61" text-anchor="end">46</text>
+<text x="42" y="603" font-size="19" font-weight="700" fill="#3056af" text-anchor="start">V5 calibrated</text>
+<rect x="242" y="591" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="242" y="591" width="187.7" height="12" rx="3" fill="#3056af"/>
+<text x="557" y="603" font-size="19" font-weight="700" fill="#3056af" text-anchor="end">78.2%</text>
+<rect x="615" y="591" width="240.0" height="12" rx="3" fill="#e1e8ef"/>
+<rect x="615" y="591" width="91.2" height="12" rx="3" fill="#3056af"/>
+<text x="930" y="603" font-size="19" font-weight="700" fill="#3056af" text-anchor="end">38.0%</text>
+<text x="1051" y="603" font-size="18" font-weight="700" fill="#3056af" text-anchor="end">122</text>
+<text x="1108" y="603" font-size="18" font-weight="700" fill="#3056af" text-anchor="end">34</text>
+<path d="M42 626H1108" stroke="#cdd7e1"/>
+<rect x="0" y="647" width="1150" height="49" fill="#102e48"/>
+<text x="42" y="678" font-size="17" font-weight="700" fill="#ffd460" text-anchor="start">FUEL</text>
+<text x="122" y="678" font-size="17" font-weight="400" fill="#ffffff" text-anchor="start">All versions returned identical FUEL boxes and scores across 1,843 replay frames.</text>
+</g></svg>

@@ -186,15 +186,30 @@ def cases(root, prepared, output, extras):
     yield from stress(root, output)
 
 
-def counts(truth, hits, shape):
-    """Class-specific one-to-one matching, with tall and large-object slices."""
+def assignments(truth, hits, minimum=0.5):
+    """Each scored box with its one-to-one target index, or None for an extra."""
     free = set(range(len(truth)))
     for d in sorted(hits, key=lambda r: -r["confidence"]):
         best = max(
             sorted(free), key=lambda k: iou(truth[k], d["bbox_xyxy"]), default=None
         )
-        if best is not None and iou(truth[best], d["bbox_xyxy"]) >= 0.5:
+        if best is not None and iou(truth[best], d["bbox_xyxy"]) >= minimum:
             free.remove(best)
+            yield d, best
+        else:
+            yield d, None
+
+
+def unmatched(truth, hits, minimum=0.5):
+    """Label indices still unmatched after confidence-ordered one-to-one matching."""
+    return set(range(len(truth))).difference(
+        k for _, k in assignments(truth, hits, minimum)
+    )
+
+
+def counts(truth, hits, shape):
+    """Class-specific one-to-one matching, with tall and large-object slices."""
+    free = unmatched(truth, hits)
     tp = len(truth) - len(free)
     stats = {
         "frames": 1,

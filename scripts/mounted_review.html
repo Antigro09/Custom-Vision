@@ -62,6 +62,49 @@ footer{border-top:1px solid var(--line);margin-top:14px;padding:12px 0;gap:6px 1
   #metrics div:first-child{grid-column:1/-1}#metrics em{display:block;margin:0}
   .stats{font-size:12px}.run,.stats{padding:8px 10px}
 }
+main.triple{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.triple .stage{height:clamp(202px,18.6vw,358px)}
+.triple .stats{align-items:flex-start;gap:4px 12px}
+section.current h2{color:var(--robot)}
+section.current{border-color:#437085}
+#metrics.table{display:block;padding:12px 16px}
+#metrics.table div{display:flex;align-items:center;justify-content:space-between;gap:4px 16px;flex-wrap:wrap}
+#metrics table{table-layout:fixed;border-collapse:collapse;width:100%;margin:8px 0 0;text-align:right}
+#metrics table th,#metrics table td{padding:4px 12px;white-space:nowrap}
+#metrics table thead th{font-size:12px;font-weight:500;color:var(--muted);border-bottom:1px solid var(--line)}
+#metrics table :is(td,th):first-child{text-align:left}
+#metrics table tbody th{font-weight:600}
+tr.highlight{background:#243b4c;color:#d4f5ff;font-weight:600}
+#baseline{color:var(--muted);font-size:12px}
+#baseline select{font-size:13px;padding:4px 8px}
+@media(max-width:1000px){
+ .triple .stats{font-size:12px;padding:8px}
+ #metrics table{font-size:13px}
+ #metrics table th,#metrics table td{padding:5px}
+}
+@media(max-width:800px){
+  main.triple{grid-template-columns:1fr}
+  .triple .stage{height:clamp(178px,54vw,350px)}
+  #metrics.table{padding:9px}
+  #metrics.table div{flex-direction:column;align-items:flex-start}
+  #metrics table{font-size:12px}
+  #metrics table th,#metrics table td{padding:5px 2px}
+  #metrics table thead th{font-size:11px}
+  #metrics table .wide{display:none}
+}
+
+#curve{margin:9px 0 12px;padding:7px 14px;border:1px solid var(--line);border-radius:6px}
+#curve summary{cursor:pointer;font-weight:600;color:var(--robot)}
+#curve summary small{margin-left:10px;font-weight:400}
+#curve .analysis{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(16px,4vw,76px);padding:16px 2vw}
+#plot{width:100%;min-width:0;display:block}
+#curve input[type=range]{opacity:1;height:18px;flex:1;width:auto;min-width:60px}
+#curve label{gap:12px;flex:1}
+#curve table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;text-align:right;margin:15px 0}
+#curve th,#curve td{font-size:14px;padding:8px 4px;border-bottom:1px solid var(--line)}
+#curve thead th{font-size:12px;color:var(--muted)}
+#curve th:first-child{text-align:left}
+@media(max-width:960px){#curve .analysis{grid-template-columns:100%;padding:10px 0}#curve th,#curve td{font-size:12px;padding:6px 2px}#curve thead th{font-size:11px}#curve summary small{display:block;margin-left:0}}
 </style>
 <header>
   <div class="actions"><span class="brand">1086</span><h1>Detection review</h1></div>
@@ -70,9 +113,22 @@ footer{border-top:1px solid var(--line);margin-top:14px;padding:12px 0;gap:6px 1
 <nav aria-label="Filter comparison">
   <select id="pair" aria-label="Models to compare" hidden></select>
   <select id="scene" aria-label="Scene source"></select>
+  <label id="baseline" hidden>Gains and losses vs <select id="versus"><option value="v4">V4</option><option value="v3">V3</option></select></label>
   <div class="filters" id="filters" role="group" aria-label="Frame filters"></div>
 </nav>
 <div id="metrics" aria-label="Source summary"></div>
+<details id="curve" hidden>
+  <summary>Precision and recall <small>Explore robot confidence · Replay boxes stay at 0.25</small></summary>
+  <div class="analysis">
+    <svg id="plot" viewBox="0 0 560 266" role="img" aria-label="Precision and recall by version"></svg>
+    <div>
+      <div class="actions"><label>Confidence <input id="confidence" type="range" min="1" max="99" value="25" step="1"><output id="cutoff" for="confidence">0.25</output></label><button id="resetCurve">Reset</button></div>
+      <table><thead><tr><th>Model</th><th>Precision</th><th>Recall</th><th>Extra</th><th>Recall at ≥75%</th></tr></thead><tbody id="curveRows"></tbody></table>
+      <small id="description"></small>
+    </div>
+  </div>
+</details>
+
 <div class="line">
   <p id="caption" aria-live="polite"></p>
   <div class="tags"><span class="robot">Robot</span><span class="fuel">FUEL</span>
@@ -83,6 +139,7 @@ footer{border-top:1px solid var(--line);margin-top:14px;padding:12px 0;gap:6px 1
   <section><div class="run"><h2>V2</h2><b id="v2count"></b></div><div class="stage" id="v2"></div><div class="stats" id="v2stats"></div></section>
   <section><div class="run"><h2>V3</h2><b id="v3count"></b></div><div class="stage" id="v3"></div><div class="stats" id="v3stats"></div></section>
   <section hidden><div class="run"><h2>V4</h2><b id="v4count"></b></div><div class="stage" id="v4"></div><div class="stats" id="v4stats"></div></section>
+  <section hidden><div class="run"><h2>V5</h2><b id="v5count"></b></div><div class="stage" id="v5"></div><div class="stats" id="v5stats"></div></section>
 </main>
 <div id="none" hidden>No frames match this filter. <button id="reset">Show all frames</button></div>
 <div class="controls">
@@ -110,6 +167,13 @@ const node=(tag,text,cls='')=>{
   return n;
 };
 const pairs='v4' in rows[0]?[['v2','v4'],['v3','v4'],['v2','v3']]:[['v2','v3']];
+const v5='v5' in rows[0];
+if(scores.robot_shift!==undefined){
+  const variant=scores.motion_stride?'Motion':'Calibrated';
+  document.querySelector('h1').textContent='V5 · '+variant+' replay';
+  $('v5').closest('section').querySelector('h2').textContent='V5 · '+variant;
+}
+if(v5)pairs.unshift(['v3','v4','v5'],['v4','v5'],['v3','v5'],['v2','v5']);
 const pair=$('pair');
 for(const p of pairs)pair.add(new Option(p.map(m=>m.toUpperCase()).join(' vs '),p.join('-')));
 pair.hidden=pairs.length===1;
@@ -118,6 +182,14 @@ const ms=scores.desktop_forward_decode_ms;
 const confidence=scores.confidence==null?'':'Confidence ≥ '+scores.confidence.toFixed(2)+' · ';
 $('method').textContent=confidence+'IoU ≥ '+scores.iou.toFixed(2)+' · Errors count missed and extra boxes across labeled classes.';
 const titles={
+ 'confirm-hh4':'Half Hollow Hills · Playoff 4','confirm-galq':'190 · Galileo Q96',
+ 'confirm-u31':'190 · URI Q31','confirm-w76':'190 · WPI Q76',
+ 'replica-w1':'190 · WPI SF1','replica-u25':'190 · URI Q25','replica-g44':'190 · Galileo Q44',
+ 'replica-g106':'190 · Galileo Q106','replica-b11':'190 · Ballard M11',
+ 'audit-hh20-v5':'Half Hollow Hills · Q20','audit-sm7-v5':'190 · WPI SF7',
+ 'mounted-mil92-v5':'9483 · Milstein Q92','mounted-hh9-v5':'Half Hollow Hills · Playoff 9',
+ 'mounted-gal-v5':'190 · Galileo M11','fuel-regression-v5':'Practice · FUEL labels only',
+ 'practice-mixed-v5':'Practice · Robot in FUEL','bare-base-v5':'Practice · Low chassis',
  'mounted-v2':'9483 · Color onboard','mounted-extra-v2':'2025 · Grayscale onboard',
  'mounted-scr-v3':'SCR · Onboard','mounted-field-v3':'587 · GoPro onboard',
  'mounted-parallax-v3':'2023 · Robot POV',
@@ -127,6 +199,14 @@ const titles={
  'manual-2024':'2024 · Reviewed labels','tiny-piles':'Small piles · Synthetic','medium-piles':'Medium piles · Synthetic'
 };
 const mounted=r=>r.group.startsWith('mounted-')&&r.group!=='mounted-fuel-v4';
+const fresh=r=>mounted(r)&&r.group.endsWith('-v5');
+const audit=r=>['audit-sm7-v5','audit-hh20-v5'].includes(r.group);
+const onboard=r=>mounted(r)||audit(r);
+const confirmation=r=>r.group.startsWith('confirm-');
+const replica=r=>r.group.startsWith('replica-');
+const hasReplica=rows.some(replica);
+const hasConfirm=rows.some(confirmation);
+const hasAudit=rows.some(audit);
 const sourceName=k=>titles[k]||k;
 const errors=s=>s.fp+s.fn;
 const total=(r,m)=>r.known.reduce((n,c)=>n+errors(r.stats[m][c]),0);
@@ -140,7 +220,28 @@ const filters=[
  ['No targets',r=>r.known.includes('fuel')&&r.known.includes('robot')&&!r.truth.length]
 ];
 const scene=$('scene');
-if(rows.some(mounted))scene.add(new Option('All onboard cameras','@mounted'));
+if(v5){
+  if(hasReplica){
+    scene.add(new Option('All onboard footage','@expanded'));
+    scene.add(new Option('New · All 14 matches','@fourteen'));
+    scene.add(new Option('After calibration · Last nine matches','@post'));
+    scene.add(new Option('Replication · Five matches','@replication'));
+  }
+  if(hasConfirm){
+    scene.add(new Option(hasReplica?'Original + first nine matches':'All onboard footage','@entire'));
+    scene.add(new Option('Confirmation · Four matches','@final'));
+    scene.add(new Option('First nine new matches','@nine'));
+  }
+  if(hasAudit){
+    scene.add(new Option(hasConfirm?'Original + first five matches':'All onboard footage','@total'));
+    scene.add(new Option('First five held-out matches','@five'));
+    scene.add(new Option('Later audit · Two matches','@audit'));
+  }
+  scene.add(new Option('Original onboard footage','@original'));
+  scene.add(new Option('First three held-out matches','@new'));
+  scene.add(new Option('Color FUEL · 1,053 frames','@fuel'));
+}
+if(rows.some(mounted))scene.add(new Option(hasAudit?'Original + first three matches':'All onboard footage','@mounted'));
 scene.add(new Option('All sources','@all'));
 for(const key of [...new Set(rows.map(r=>r.group))].sort((a,b)=>Number(b.startsWith('mounted-'))-Number(a.startsWith('mounted-')))){
   scene.add(new Option(sourceName(key),key));
@@ -153,7 +254,54 @@ const buttons=filters.map(([title],i)=>{
   $('filters').append(button);
   return button;
 });
+function scorecard(){
+  const box=$('metrics');
+  box.className='table';
+  const top=node('div','');
+  const labeled=source.filter(r=>r.known.includes('robot'));
+  const count=labeled.reduce((sum,r)=>sum+r.stats[candidate].robot.tp+r.stats[candidate].robot.fn,0);
+  const noRobots=labeled.filter(r=>!r.stats[candidate].robot.tp&&!r.stats[candidate].robot.fn).length;
+  const same=source.filter(r=>r.identicalFuel).length;
+  top.append(node('b','Source totals · '+source.length+' frames'+(labeled.length?' · '+count+' robot labels in '+labeled.length+' reviewed frames · '+noRobots+' without robots':' · No robot labels')),
+             node('small','Identical FUEL output on '+same+' / '+source.length+' frames',same===source.length?'gain':'loss'));
+  box.replaceChildren(top);
+  const pct=(v,n)=>n?(100*v/n).toFixed(1)+'%':'—';
+  for(const cls of ['robot','fuel']){
+    const rows=source.filter(r=>r.known.includes(cls));
+    if(!rows.length)continue;
+    const values=models.map(model=>{
+      const total=field=>rows.reduce((n,r)=>n+r.stats[model][cls][field],0);
+      const matched=total('tp'),extra=total('fp'),missed=total('fn');
+      const alarms=rows.filter(r=>{const a=r.stats[model][cls];return !a.tp&&!a.fn&&a.fp}).length;
+      return [model.toUpperCase(),matched,missed,extra,pct(matched,matched+extra),pct(matched,matched+missed),
+              pct(2*matched,2*matched+extra+missed),alarms];
+    });
+    const mainName=cls==='fuel'?'FUEL':'Robot';
+    if(!values[0][1]&&!values[0][2]&&cls==='fuel'){
+      if(values.some(a=>a[3]))top.append(node('small','FUEL extras on these views · '+values[0][3]+' per model'));
+      continue;
+    }
+    const table=node('table','');
+    table.setAttribute('aria-label',mainName+' comparison');
+    const head=table.createTHead().insertRow(),body=table.createTBody();
+    const wide=i=>[6,7].includes(i)?'wide':'';
+    [mainName,'Matched','Missed','Extra','Precision','Recall','F1','Empty alerts'].forEach((text,i)=>{
+      const cell=node('th',text,wide(i));
+      cell.scope='col';if(i===7)cell.title='Frames with a prediction but no label for this class';
+      head.append(cell);
+    });
+    values.forEach((items,i)=>{
+      const tr=body.insertRow();
+      if(models[i]===candidate)tr.className='highlight';
+      items.forEach((v,j)=>tr.append(node(j?'td':'th',v,wide(j))));
+    });
+    box.append(table);
+  }
+  if(!labeled.length)top.firstChild.textContent=source.length+' frames · Only FUEL scored';
+  else if(labeled.length!==source.length)top.firstChild.textContent=source.length+' frames · Robot labels on '+labeled.length+' frames · Each class scored where labeled';
+}
 function metrics(){
+  if(v5)return scorecard();
   const container=$('metrics'),name=node('div','');
   name.append(node('small','Source totals · All filters'),node('b',source.length+' frames · '+models.join(' → ').toUpperCase()));
   container.replaceChildren(name);
@@ -184,25 +332,93 @@ function metrics(){
 }
 function selectPair(first=false){
   models=pairs[pair.selectedIndex];
-  [base,candidate]=models;
-  document.title='1086 · '+pair.selectedOptions[0].text+' detection review';
+  const triple=models.length===3;
+  base=triple?$('versus').value:models[0];
+  candidate=models[models.length-1];
+  $('baseline').hidden=!triple;
+  document.querySelector('main').classList.toggle('triple',triple);
+  document.title='1086 · '+pair.selectedOptions[0].text+(scores.motion_stride?' motion':scores.robot_shift!==undefined?' calibrated':'')+' detection review';
   const timed=models.every(m=>Number.isFinite(ms?.[m]?.p50));
   $('timing').textContent=timed?'Desktop CPU · Median forward + decode    '+models.map(m=>m.toUpperCase()+' '+ms[m].p50.toFixed(1)+' ms').join('    /    '):'';
-  for(const m of ['v2','v3','v4']){
+  for(const m of ['v2','v3','v4','v5']){
     const visible=models.includes(m);
     $(m).closest('section').hidden=!visible;
+    $(m).closest('section').classList.toggle('current',m===candidate);
     if(!visible)$(m).replaceChildren();
   }
   buttons[3].firstChild.textContent=candidate.toUpperCase()+' robot errors';
   for(const r of rows){
     r.delta=total(r,base)-total(r,candidate);
-    r.identicalFuel=fuelOutput(r[base])===fuelOutput(r[candidate]);
+    r.identicalFuel=models.every(m=>fuelOutput(r[m])===fuelOutput(r[candidate]));
   }
   selectSource(first,pool[at]);
 }
+function tradeoffs(){
+  const panel={'@original':'original','@mounted':'combined','@new':'new','@total':'all_onboard','@audit':'audit','@five':'five_matches','@entire':'entire','@final':'confirmation','@nine':'nine_matches','@expanded':'expanded','@fourteen':'fourteen_matches','@post':'post_calibration','@replication':'replication'}[scene.value];
+  const tab=scores.curves?.[panel];
+  const details=$('curve');
+  details.hidden=!tab;
+  if(!tab)return;
+  const plot=$('plot'), cutoff=Number($('confidence').value)/100;
+  const colors={v2:'#d9aeff',v3:'#ffcb68',v4:'#f69088',v5:'#62e4db'};
+  const x=r=>52+475*r, y=p=>219-194*p;
+  const legend=(x,y,text,anchor='middle',color='#adc0d4')=>{
+    const a=svgNode('text',{x,y,'text-anchor':anchor,fill:color,'font-size':13});
+    a.textContent=text;
+    plot.append(a);
+  };
+  $('cutoff').textContent=cutoff.toFixed(2);
+  plot.replaceChildren();
+  for(const tick of [0,.25,.5,.75,1]){
+    plot.append(svgNode('line',{x1:x(0),x2:x(1),y1:y(tick),y2:y(tick),stroke:tick===.75?'#b4c7cb':'#334657','stroke-dasharray':tick===.75?'6 5':'none'}));
+    legend(42,y(tick)+4,100*tick+'%','end');
+    legend(x(tick),238,100*tick+'%');
+  }
+  legend(52,14,'Precision','start');
+  legend(287,259,'Recall');
+  const body=$('curveRows');
+  body.replaceChildren();
+  for(const m of models){
+    const data=tab.models[m], pts=data.points;
+    let selected=null, path='';
+    for(const p of pts){
+      if(p.cutoff>=cutoff)selected=p;
+      path+=(path?' V':'M52 ')+y(p.envelope).toFixed(2)+' H'+x(p.recall).toFixed(2);
+    }
+    if(path)plot.append(svgNode('path',{d:path,stroke:colors[m],'stroke-width':2.5,fill:'none'}));
+    if(selected){
+      const mark=svgNode('circle',{cx:x(selected.recall),cy:y(selected.precision),r:5.5,stroke:'#081629','stroke-width':1.6,fill:colors[m]});
+      const title=svgNode('title');
+      title.textContent=m.toUpperCase()+' · '+selected.matched+' matched · '+selected.extra+' extra';
+      mark.append(title);
+      plot.append(mark);
+    }
+    const pct=n=>n==null?'—':(100*n).toFixed(1)+'%';
+    const tr=node('tr','');
+    const name=node('th',m.toUpperCase());
+    name.style.color=colors[m];
+    tr.append(name);
+    for(const value of [pct(selected?.precision),pct(selected?.recall??0),selected?.extra??0,pct(data.at_75pct_precision?.recall)]){
+      tr.append(node('td',String(value)));
+    }
+    body.append(tr);
+  }
+  $('description').textContent=tab.frames+' frames · '+tab.models[candidate].labels+' robot labels. Dots use the slider. Lines show the best precision reached at or above each recall. The last column gives the highest recall measured at ≥75% precision.';
+}
+$('confidence').oninput=tradeoffs;
+$('resetCurve').onclick=()=>{$('confidence').value=25;tradeoffs()};
 function selectSource(first=false,keep=null){
-  source=rows.filter(r=>scene.value==='@all'||(scene.value==='@mounted'?mounted(r):r.group===scene.value));
+  const groups={'@all':()=>true,'@total':onboard,'@audit':audit,'@five':r=>audit(r)||fresh(r),'@mounted':mounted,'@new':fresh,'@original':r=>mounted(r)&&!fresh(r),'@fuel':r=>['fuel-regression-v5','practice-mixed-v5','bare-base-v5'].includes(r.group)};
+  groups['@entire']=r=>onboard(r)||confirmation(r);
+  groups['@final']=confirmation;
+  groups['@nine']=r=>fresh(r)||audit(r)||confirmation(r);
+  groups['@replication']=replica;
+  groups['@post']=r=>confirmation(r)||replica(r);
+  groups['@fourteen']=r=>groups['@nine'](r)||replica(r);
+  groups['@expanded']=r=>groups['@entire'](r)||replica(r);
+  source=rows.filter(groups[scene.value]||(r=>r.group===scene.value));
   metrics();
+  tradeoffs();
   buttons.forEach((b,i)=>b.lastChild.textContent=source.filter(filters[i][1]).length);
   selectFilter(active,first,keep);
 }
@@ -212,8 +428,9 @@ function selectFilter(i,first=false,keep=null){
   pool=source.filter(filters[active][1]);
   at=Math.max(0,pool.indexOf(keep));
   if(first){
-    const gainedRobot=r=>mounted(r)&&r.delta>0&&r.stats[candidate].robot?.tp>r.stats[base].robot?.tp;
-    const clean=pool.findIndex(r=>gainedRobot(r)&&total(r,candidate)===0);
+    const gainedRobot=r=>(onboard(r)||confirmation(r)||replica(r))&&r.delta>0&&r.stats[candidate].robot?.tp>r.stats[base].robot?.tp;
+    let clean=pool.findIndex(r=>gainedRobot(r)&&total(r,candidate)===0&&models.slice(0,-1).every(m=>r.stats[candidate].robot.tp>r.stats[m].robot.tp));
+    if(clean<0)clean=pool.findIndex(r=>gainedRobot(r)&&total(r,candidate)===0);
     at=clean>=0?clean:Math.max(0,pool.findIndex(gainedRobot));
   }
   render();
@@ -280,7 +497,7 @@ function render(){
   if(!r)return;
   const change=r.delta>0?'fewer':r.delta<0?'more':'';
   const amount=Math.abs(r.delta);
-  const outcome=amount?amount+' '+change+' '+(amount===1?'error':'errors'):'Same error count';
+  const outcome=(amount?amount+' '+change+' '+(amount===1?'error':'errors'):'Same error count')+' vs '+base.toUpperCase();
   $('caption').append(node('strong',sourceName(r.group)),'   /   ',node('span',outcome,r.delta>0?'gain':r.delta<0?'loss':'secondary'));
   if(r.known.length===1)$('caption').append('   /   Only '+r.known[0]+' scored');
   for(const model of models)draw(r,model);
@@ -288,6 +505,7 @@ function render(){
 function move(n){at=Math.min(Math.max(0,n),Math.max(0,pool.length-1));render();}
 scene.onchange=()=>selectSource();
 pair.onchange=()=>selectPair();
+$('versus').onchange=()=>selectPair();
 $('prev').onclick=()=>move(at-1);
 $('next').onclick=()=>move(at+1);
 $('seek').oninput=e=>move(Number(e.target.value));
@@ -297,7 +515,7 @@ window.addEventListener('resize',timeline);
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
   if(e.key.toLowerCase()==='t'){$('truth').click();return;}
-  if(e.target===$('seek'))return;
+  if(e.target===$('seek')||e.target===$('confidence'))return;
   const pos={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:pool.length-1}[e.key];
   if(typeof pos==='number'){e.preventDefault();move(pos);}
 });

@@ -1,6 +1,6 @@
 # Robot-mounted detection, V2 through V4
 
-I’d put **V4 on the Jetson for a passive replay**. It found 16 more robots than V2 in the onboard footage and made 19 fewer extra boxes. V3 is worth keeping because it had the fewest false alarms. None of these is reliable enough to tell the swerve that a lane is clear.
+See the [V5 comparison](BALANCED-DETECTOR.md) for the current passive replay candidate. Among these earlier versions, V4 was the choice for passive replay. It found 16 more robots than V2 in the onboard footage and made 19 fewer extra boxes. V3 is worth keeping because it had the fewest false alarms. None of these is reliable enough to tell the swerve that a lane is clear.
 
 ## What changed in the footage
 

@@ -1,4 +1,4 @@
-"""Matched private V2/V3 and optional V4 replay with a frame-level FUEL regression check."""
+"""Matched private V2 through V5 replay with a frame-level FUEL regression check."""
 
 import argparse
 import json
@@ -13,6 +13,21 @@ import numpy as np
 from custom_vision.objects import _RGBTensorPacker, decode_yolo_output, letterbox
 from scripts.compare_joint import SIZE, boxes, cases, counts, load_engine
 from scripts.joint_data import NAMES, digest
+from scripts.robot_sources import (
+    AUDIT,
+    AUDIT_SHA256,
+    CALIBRATION,
+    CONFIRM,
+    EXPANSION,
+    FRESH,
+    FUEL,
+    REPLICATION,
+    V4_HELD,
+    manifest_hashes,
+    practice_examples,
+    vehicle_splits,
+    verify_inputs,
+)
 from scripts.train_mounted import (
     BASE,
     PARENT,
@@ -38,16 +53,68 @@ def validate_model(base, model, root):
         raise ValueError("Changes outside the declared robot update")
 
 
-def dataset(root, out, extra):
-    splits = partition(root, extra)
+def validate_v5(base, model, root):
+    """Replay exactly the trained update and verify the private input receipts."""
+    from scripts.robot_export import apply_head
+
+    meta = json.loads(model.with_suffix(".json").read_text())
+    update = model.with_name("update.npz")
+    receipt = model.with_name("training.json")
+    if (
+        meta["parent_onnx_sha256"] != PARENT
+        or meta["weights_format"] != "robot_residual_v5_npz"
+        or meta["fuel_guard_threshold"] != 0.25
+        or digest(update) != meta["weights_sha256"]
+        or digest(receipt) != meta["training_sha256"]
+        or digest(model) != meta["onnx_sha256"]
+    ):
+        raise ValueError("V5 lineage mismatch")
+    train = json.loads(receipt.read_text())
+    if train["inputs"] != manifest_hashes(root):
+        raise ValueError("Input manifests changed since fit")
+    if "motion" in train and (
+        train["motion"]["manifest"] != AUDIT_SHA256[EXPANSION]
+        or digest(root / EXPANSION / "approved.json") != AUDIT_SHA256[EXPANSION]
+    ):
+        raise ValueError("Motion receipt changed")
+    if "calibration" in train:
+        expected = train["calibration"]["manifest"]
+        if expected != AUDIT_SHA256[CALIBRATION] or expected != digest(
+            root / CALIBRATION / "approved.json"
+        ):
+            raise ValueError("Calibration receipt changed")
+    with np.load(update, allow_pickle=False) as weights:
+        graph = apply_head(parent(base), dict(weights))
+    if graph.SerializeToString() != model.read_bytes():
+        raise ValueError("Unexpected changes outside the V5 robot classifier")
+
+
+def dataset(
+    root, out, extra, *, expanded=False, audit=False, confirm=False, replicate=False
+):
+    if audit:
+        splits = verify_inputs(root, audit=True, confirm=confirm, replicate=replicate)
+    else:
+        splits = vehicle_splits(root) if expanded else partition(root, extra)
     yield from cases(root, root / "joint-v2", out, ["mounted-extra-v2", "mixed-v2"])
     for path, rows, _ in splits["test"]:
+        group = path.parent.parent.name
+        if group == CALIBRATION:
+            continue
+        if group == CONFIRM:
+            group = "confirm-" + path.stem.split("-")[0]
+        if group == REPLICATION:
+            group = "replica-" + path.stem.split("-")[0]
         yield (
-            path.parent.parent.name,
+            group,
             path,
             boxes(rows, cv2.imread(str(path)).shape),
             NAMES,
         )
+
+    if expanded:
+        for group, path, rows, known in practice_examples(root):
+            yield group, path, boxes(rows, cv2.imread(str(path)).shape), known
 
 
 def same_fuel(record):
@@ -59,7 +126,9 @@ def same_fuel(record):
             if d["label"] == "fuel"
         )
 
-    return all(detections("v2") == detections(n) for n in ("v3", "v4") if n in record)
+    return all(
+        detections("v2") == detections(n) for n in ("v3", "v4", "v5") if n in record
+    )
 
 
 def coverage(raw, trans, truth):
@@ -78,7 +147,39 @@ def coverage(raw, trans, truth):
     return result
 
 
-def compare(base, model, root, out, v4=None, extra=()):
+def compare(
+    base,
+    model,
+    root,
+    out,
+    v4=None,
+    extra=(),
+    v5=None,
+    *,
+    audit=False,
+    confirm=False,
+    replicate=False,
+):
+    confirm = confirm or replicate
+    audit = audit or confirm
+    if audit and not v5:
+        raise ValueError("The supplemental audit needs a V5 comparison")
+    if v5:
+        if v4 is None or extra:
+            raise ValueError("V5 requires --v4 and includes all extras automatically")
+        if (
+            digest(model)
+            != "2596af88c930b4ae7eb759b5283215936b2e209ed6dd9505aca1cfaa8a6b512d"
+            or digest(v4)
+            != "889ca059396827acc912e24b1978be3561f756d24373d623083ecdc06e6bbe3b"
+        ):
+            raise ValueError("Expected the exact V3 and V4 baselines")
+        validate_v5(base, v5, root)
+        extra = V4_HELD + FRESH + (FUEL,) + (AUDIT if audit else ())
+        if confirm:
+            extra += (CONFIRM,)
+        if replicate:
+            extra += (EXPANSION, REPLICATION)
     frozen = {n: digest(root / n / "approved.json") for n in extra}
     validate_model(base, model, root)
     cv2.setNumThreads(1)
@@ -86,6 +187,8 @@ def compare(base, model, root, out, v4=None, extra=()):
     if v4:
         validate_model(base, v4, root)
         models["v4"] = v4
+    if v5:
+        models["v5"] = v5
     engines = {
         name: load_engine(path, NAMES, raw=True) for name, path in models.items()
     }
@@ -96,7 +199,17 @@ def compare(base, model, root, out, v4=None, extra=()):
     totals = defaultdict(lambda: defaultdict(lambda: defaultdict(Counter)))
     frames = []
     names = list(models)
-    for index, (group, path, truth, known) in enumerate(dataset(root, out, extra)):
+    for index, (group, path, truth, known) in enumerate(
+        dataset(
+            root,
+            out,
+            extra,
+            expanded=bool(v5),
+            audit=audit,
+            confirm=confirm,
+            replicate=replicate,
+        )
+    ):
         im = cv2.imread(str(path))
         padded, trans = letterbox(im, SIZE)
         batch = packer.pack(padded)
@@ -118,6 +231,8 @@ def compare(base, model, root, out, v4=None, extra=()):
             raw[name] = engines[name](batch, trans)
             hits = decode_yolo_output(raw[name], NAMES, trans, 0.25, 0.45)
             times[name].append(1000 * (time.perf_counter() - start))
+            if not np.isfinite(raw[name]).all():
+                raise ValueError(f"Nonfinite inference for {path} in {name}")
             record[name] = [
                 {k: hit[k] for k in ("label", "bbox_xyxy", "confidence")}
                 for hit in hits
@@ -139,6 +254,8 @@ def compare(base, model, root, out, v4=None, extra=()):
         names.append(names.pop(0))
     if any(digest(root / n / "approved.json") != value for n, value in frozen.items()):
         raise ValueError("Labels changed during evaluation. Repeat with frozen inputs.")
+    if v5:
+        validate_v5(base, v5, root)
     summary = {
         "sha256": {key: digest(p) for key, p in models.items()},
         "frames": len(frames),
@@ -157,6 +274,12 @@ def compare(base, model, root, out, v4=None, extra=()):
         "identical_raw": sum(r["same_raw"] for r in frames),
         "identical_fuel": sum(r["same_fuel"] for r in frames),
     }
+    if v5:
+        train = json.loads(v5.with_name("training.json").read_text())
+        if "calibration" in train:
+            summary["robot_shift"] = train["calibration"]["shift"]
+        if "motion" in train:
+            summary["motion_stride"] = train["motion"]["stride"]
     (out / "scores.json").write_text(
         json.dumps(summary, indent=2, allow_nan=False) + "\n"
     )
@@ -188,10 +311,39 @@ if __name__ == "__main__":
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--v4", type=Path)
     p.add_argument(
+        "--v5", type=Path, help="Include all mounted and supplemental FUEL replays"
+    )
+    p.add_argument(
         "--extra",
         action="append",
         default=[],
         choices=["mounted-south-v4", "mounted-blind-v4", "mounted-fuel-v4"],
     )
+    p.add_argument(
+        "--audit",
+        action="store_true",
+        help="Also replay both later matches on the same exports",
+    )
+    p.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Include the audit and four final, separate drives",
+    )
+    p.add_argument(
+        "--replicate",
+        action="store_true",
+        help="Include confirmation and the five later Team 190 replays",
+    )
     a = p.parse_args()
-    compare(a.base, a.model, a.root, a.output, a.v4, a.extra)
+    compare(
+        a.base,
+        a.model,
+        a.root,
+        a.output,
+        a.v4,
+        a.extra,
+        a.v5,
+        audit=a.audit,
+        confirm=a.confirm,
+        replicate=a.replicate,
+    )

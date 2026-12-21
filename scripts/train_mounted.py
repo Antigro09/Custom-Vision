@@ -124,7 +124,7 @@ TRAIN = ("mounted-parallax-v3", "mounted-color-v3", "mounted-lab-v3")
 HELD = ("mounted-field-v3", "mounted-scr-v3")
 
 
-def partition(root, extra=()):
+def partition(root, extra=(), *, additional_train=()):
     """Refuse leaks, including mirrors, without running either detector on holdouts."""
     prior = set()
     groups = set()
@@ -142,9 +142,10 @@ def partition(root, extra=()):
     seen = {}
     result = {"fit": [], "dev": [], "test": []}
     held = HELD + tuple(extra)
-    if len(set(held)) != len(held) or set(held) & set(TRAIN):
+    fit = TRAIN + tuple(additional_train)
+    if len(set(held + fit)) != len(held + fit):
         raise ValueError("Repeated or crossed mount")
-    for name in TRAIN + held:
+    for name in fit + held:
         for path, rows, scope, r in reviewed(root / name):
             group = r["group"]
             role = "test" if name in held else ("dev" if group == DEV_GROUP else "fit")
