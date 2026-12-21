@@ -324,17 +324,30 @@ def test_interrupted_workspace_restart_retains_snapshots_without_automatic_acqui
         reopened.close()
 
 
+def shifted_preview(capture, first):
+    # A later frame ID may still refer to the old board position. Wait for
+    # the actual +60 px observation, independent of the selector's decision.
+    detector = capture.detector
+    def shifted(image, board):
+        points, metrics = detector(image, board)
+        return points + [60, 0], metrics
+    capture.detector = shifted
+    expected = first["frame"]["corners_px"][0][0] + 60
+    deadline = time.monotonic() + 1
+    while time.monotonic() < deadline:
+        status = capture.status()
+        frame = status["frame"]
+        if frame and frame["corners_px"] and frame["corners_px"][0][0] == expected:
+            return status
+        time.sleep(.005)
+    pytest.fail("The shifted calibration board never reached the preview")
+
+
 def test_mosaic_contains_every_saved_image_and_real_overlay_pixels(manager):
     record=create_capture(manager)
     first=start(manager,record)
     save(manager,first)
-    original=manager.capture.detector
-    manager.capture.detector=lambda image,board:(original(image,board)[0]+[60,0],original(image,board)[1])
-    second=ready_capture(manager.capture,after_frame=first['frame']['frame_id'])
-    # The new detector must finish before requesting a second distinct view.
-    deadline=time.monotonic()+1
-    while second['frame']['corners_px'][0][0]<90 and time.monotonic()<deadline:
-        second=ready_capture(manager.capture,after_frame=second['frame']['frame_id'])
+    second=shifted_preview(manager.capture,first)
     save(manager,second)
     snapshots=manager.snapshots(record['session_id'])
     assert len(snapshots['snapshots'])==2 and snapshots['coverage_fraction']>0
@@ -424,9 +437,10 @@ def test_new_saved_observation_stales_previously_reviewed_candidate_without_chan
     candidate=fake_completed_candidate(manager,current)
     reviewed=manager.review(candidate['candidate_id'],{'confirmed':True})
     assert reviewed['reviewed'] and not reviewed['stale']
-    detector=manager.capture.detector
-    manager.capture.detector=lambda image,board:(detector(image,board)[0]+[60,0],detector(image,board)[1])
-    newer=ready_capture(manager.capture,after_frame=status['frame']['frame_id'])
+    # Reproduce the queued duplicate that used to race with the change.
+    queued=ready_capture(manager.capture,after_frame=status['frame']['frame_id'])
+    assert not queued["snapshot_eligible"]
+    newer=shifted_preview(manager.capture,status)
     save(manager,newer)
     stale=manager.get_candidate(candidate['candidate_id'])
     assert stale['stale'] and not stale['reviewed']
