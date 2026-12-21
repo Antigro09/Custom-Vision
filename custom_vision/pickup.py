@@ -111,6 +111,8 @@ class DepthWatch:
         scale = min(1., 416/w)
         width, height = round(w*scale), round(h*scale)
         self.size = (width, height)
+        self._scale = (w / width, h / height)
+        self.candidates = []
         k = np.asarray(calibration["camera_matrix"])
         self.fb = float(k[0, 0] * width/w * cfg["camera"]["stereo"]["baseline_m"])
         disparities = 16*math.ceil((self.fb/self.min_depth+1)/16)
@@ -155,6 +157,8 @@ class DepthWatch:
         return result
 
     def regions(self, disparity):
+        self.candidates = []
+        candidates = []
         w, h = self.size
         if disparity.shape != (h,w):
             return UNKNOWN, []
@@ -196,7 +200,16 @@ class DepthWatch:
             high = points[:, :2].max(axis=0)
             center = (low+high)*.5
             radius = float(np.linalg.norm(high-low)*.5 + .12)
+            # Reuse measured faces for the preview. Never label a raised return
+            # as a robot solely from its dimensions or feed it into FUEL geometry.
+            span = float(high[1] - low[1])
+            if .35 <= span <= 1.55 and float(np.ptp(points[:, 2])) >= .16:
+                sx, sy = self._scale
+                candidates.append(dict(label="robot-sized obstacle", span_m=span,
+                    bbox_xyxy=[float(x*sx), float(y*sy), float((x+dx)*sx), float((y+dy)*sy)],
+                    face_xy_m=center.tolist(), frame="robot_relative_at_capture_wpilib_nwu"))
             discs.append((float(center[0]), float(center[1]), max(.16, radius)))
             if len(discs) > MAX_OBSTACLES:
                 return BLOCKED, []
+        self.candidates = candidates
         return status, discs

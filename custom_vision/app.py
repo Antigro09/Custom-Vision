@@ -271,6 +271,8 @@ class Runtime:
                         detections = group_fuel(detections, frame.shape[1], frame.shape[0])
                         # Reindexed groups must not inherit a member's track ID.
                         geometry = dict(geometry or {}, targets=[])
+                if payload.get("depth_candidates"):
+                    detections = [*detections, *payload["depth_candidates"]]
                 return annotate(frame,detections,cfg.get('calibration_data'),cfg['settings'].get('tag_size_m',.1651),objects=geometry,poi=payload.get('poi'),
                                 box_depth_ratio=cfg.get('preview',{}).get('box_depth_ratio',.5),
                                 output_size=preview_size(frame, self.dashboard.config, cfg.get("preview", {})))
@@ -370,8 +372,13 @@ class Runtime:
             if cfg["name"] in getattr(self, "java_sources", {}):
                 payload["_java"] = (binding_id, self.java_sources[cfg["name"]])
                 payload["_camera_info"] = self.java_metadata[cfg["name"]]
+            # Depth proposals are diagnostic only, outside the observation contract.
+            candidates = payload.pop("_depth_candidates", None)
             self.publisher.publish(payload)
-            if self.dashboard: self.dashboard.update(payload,frame)
+            if self.dashboard:
+                if candidates and error is None:
+                    payload = dict(payload, depth_candidates=candidates)
+                self.dashboard.update(payload,frame)
 
     def _process_pipeline(self, pipeline, frame, frame_id, captured, dropped_frames,
                           geometry_capture, pair=None, watch=None, depth_pool=None, capture_stats=None):
@@ -441,6 +448,8 @@ class Runtime:
                     if depth_job is not None:
                         extras["_depth"] = depth_job.result()
                 if watch is not None:
+                    if "_depth" in extras and self.dashboard:
+                        extras["_depth_candidates"] = getattr(watch, "candidates", [])
                     extras['depth_ms'] = getattr(watch,'last_ms',0.)
                     if getattr(watch, "motion", None) is not None:
                         extras["_motion"] = watch.last_motion

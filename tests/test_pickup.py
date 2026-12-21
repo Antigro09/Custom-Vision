@@ -154,18 +154,24 @@ def test_concurrent_depth_is_joined_for_this_pair_only(monkeypatch):
         detected.set()
         return ObjectPipeline(SETTINGS).process(image)
     detector=SimpleNamespace(geometry=geometry(),process=detect,
-                             depth_watch=SimpleNamespace(overlap=True,observe=observe))
+                             depth_watch=SimpleNamespace(overlap=True,observe=observe,
+                                candidates=[dict(label="robot-sized obstacle")]))
     monkeypatch.setattr(app,'make_detector',lambda *_:detector)
     cap=SimpleNamespace(read=lambda:(True,np.concatenate((data.left,data.right),axis=1)),release=lambda:True)
     monkeypatch.setattr(app,'open_camera',lambda *_:cap)
     runtime=app.Runtime(dict(pipelines=[deepcopy(CFG)],max_frame_age_ms=500,
                         networktables=dict(enabled=False),dashboard=dict(enabled=False)),max_frames=1)
     published=[]
+    preview=[]
+    runtime.dashboard=SimpleNamespace(update=lambda value, frame: preview.append(value))
     runtime.publisher.publish=published.append
     cap.last_capture_monotonic=time.monotonic()
     runtime.camera_worker(next(iter(runtime.groups.values())))
     assert published[0]['_pickup']['depth']==(BLOCKED,[])
     assert published[0]['objects']['valid']
+    assert preview[0]['depth_candidates'] == detector.depth_watch.candidates
+    assert not any('candidates' in key for key in published[0])
+    assert all(d['label'] == 'fuel' for d in published[0]['detections'])
 
 
 def test_compact_frame_preserves_hundred_pixel_and_stereo_targets():
@@ -178,3 +184,22 @@ def test_compact_frame_preserves_hundred_pixel_and_stereo_targets():
     assert frame[10:13] == [100, 100, 0]
     assert len(frame) == 13 + 100*(5+7)
     assert frame[-7] == 100
+
+
+def test_robot_scale_face_is_diagnostic_and_disappears_on_dropout():
+    watch = DepthWatch(CFG)
+    d = np.zeros((240, 320), np.float32)
+    d[40:105, 90:230] = 22  # approximately 63 cm across at 91 cm
+    status, discs = watch.regions(d)
+    assert status == BLOCKED and len(discs) == 1
+    assert len(watch.candidates) == 1
+    face = watch.candidates[0]
+    assert face["label"] == "robot-sized obstacle" and "track_id" not in face
+    assert .60 < face["span_m"] < .66
+    assert face["bbox_xyxy"] == [90., 40., 230., 105.]
+    assert watch.regions(np.full_like(d, np.nan)) == (UNKNOWN, [])
+    assert not watch.candidates
+    d.fill(0)
+    d[65:110, 145:175] = 22
+    status, discs = watch.regions(d)
+    assert status == BLOCKED and discs and not watch.candidates

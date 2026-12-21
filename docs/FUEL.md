@@ -1,5 +1,7 @@
 # Train FUEL tracking for a real kitbot
 
+[Separate robot detection, ball speed and recording plan](MOTION.md)
+
 Start with the [Jetson bring-up](../deploy/jetson/README.md). Open one camera process at a time with the robot disabled. The [Orange Pi appliance](../deploy/orangepi/README.md) handles the AprilTags. Use the team's existing NVIDIA environment. Never replace CUDA, PyTorch or TensorRT with desktop packages on that machine.
 
 | Stage | Input | Output to inspect |
