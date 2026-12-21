@@ -11,6 +11,8 @@ If we drive toward a ball that's sitting still, the ball gets bigger in the imag
 
 ## How to get a real robot label
 
+[Robot training, clip splits, labels, calibration commands and stereo validation](ROBOT-STEREO.md)
+
 Keep the fast FUEL pipeline while collecting robot data. Start with a separate small detector on rectified left RGB frames, with a single class called robot. Compare it later with a shared two-class backbone on the Jetson. Running a second network every frame may cost too much. Measure camera-to-output p95 and robot recall before choosing. The present FUEL-specific native decoder and yellow stereo matcher must stay on their supported profile.
 
 1. Record original left/right views at matching timestamps and keep intrinsics, measured baseline, mount revision, camera clock mapping and robot odometry. Include two passing robots, occlusions, turns, side and rear views, both bumper colors, partial robots, walls, stacked totes and empty frames. Split by recording session and robot before sampling frames. Start with about 1,000 varied labeled frames and review the missed cases. That is a pilot target.
