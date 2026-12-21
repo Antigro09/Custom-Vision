@@ -8,6 +8,8 @@ StartLimitBurst=8
 Type=simple
 User=vision
 Group=vision
+# RK3588S high-capacity cores. Keep small cores available for OS and USB IRQs.
+CPUAffinity=4 5 6 7
 SupplementaryGroups=video
 WorkingDirectory=/home/vision/Custom-Vision
 ExecStart=/opt/vision/bin/vision

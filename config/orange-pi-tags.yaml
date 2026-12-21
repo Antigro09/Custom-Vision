@@ -8,7 +8,7 @@ pipelines:
   - name: front_tags
     type: apriltag
     enabled: true
-    camera: {source: 0, backend: v4l2, fourcc: MJPG, mjpeg_grayscale: true, width: 1280, height: 800, fps: 60, controls: {}}
+    camera: {source: 0, backend: v4l2, v4l2_buffers: 2, fourcc: MJPG, mjpeg_grayscale: true, width: 1280, height: 800, fps: 60, controls: {}}
     calibration: null
     robot_to_camera: null
     settings:
@@ -19,7 +19,7 @@ pipelines:
       preprocess: cpu
       tag_family: tag36h11
       tag_size_m: 0.1651
-      threads: 3
+      threads: 4
       quad_decimate: 2.0
       refine_edges: true
       max_hamming: 0

@@ -1,0 +1,26 @@
+[Unit]
+Description=1086 Jetson vision
+After=local-fs.target nv.service network.target
+StartLimitIntervalSec=600
+StartLimitBurst=4
+
+[Service]
+Type=simple
+User=cv1086
+Group=cv1086
+SupplementaryGroups=video render
+StateDirectory=custom-vision
+WorkingDirectory=/opt/vision
+Environment=HOME=/var/lib/custom-vision
+ExecStart=/opt/vision/bin/start
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -39,6 +39,17 @@ def open_camera(settings):
     return _open_one(settings)
 
 
+def _pi_preview_settings(group, role):
+    """Allow negotiation only for a single uncalibrated tag preview."""
+    cfg = group[0][0]
+    camera = cfg["camera"]
+    if (role == "orange_pi_5_tags" and len(group) == 1 and cfg.get("type") == "apriltag"
+            and not cfg.get("calibration") and not cfg.get("calibration_data")
+            and camera.get("mjpeg_grayscale") and "stereo" not in camera):
+        return dict(camera, _pi_preview=True)
+    return camera
+
+
 def _open_one(settings, *, device_clock=False):
     source=settings['source']
     backend=settings.get('backend','auto')
@@ -71,7 +82,13 @@ def _open_one(settings, *, device_clock=False):
             from .camera import GrayMjpeg
             if not cap.set(cv2.CAP_PROP_CONVERT_RGB, 0):
                 LOG.warning("Driver lacks raw MJPEG delivery, using standard grayscale conversion")
-            cap = GrayMjpeg(cap, settings["width"], settings["height"])
+            width, height = settings["width"], settings["height"]
+            if settings.get("_pi_preview"):
+                actual = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+                if min(actual) > 0 and actual != (width, height):
+                    LOG.warning("Uncalibrated preview negotiated %dx%d. Select this mode before calibration.", *actual)
+                    width, height = actual
+            cap = GrayMjpeg(cap, width, height)
         if settings.get("native_mjpeg"):
             from .camera import ColorMjpeg
             try:
@@ -482,7 +499,7 @@ class Runtime:
                     if just_opened:
                         if getattr(watch, "motion", None) is not None:
                             watch.motion.reset()
-                        cap=open_camera(group[0][0]['camera'])
+                        cap=open_camera(_pi_preview_settings(group, self.config.get("device_role")))
                     ok,frame=cap.read()
                     captured=getattr(cap,'last_capture_monotonic',time.monotonic())
                     if self.stop.is_set(): break

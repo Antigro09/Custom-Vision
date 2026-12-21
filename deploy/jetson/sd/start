@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd /opt/vision
+export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH="$PWD:$PWD/python" PATH="$PWD/bin:$PATH"
+state=/var/lib/custom-vision
+config="$state/config/local.yaml"
+mkdir -p "$state"/{config,data,calibration}
+if [[ ! -e "$config" ]]; then
+    cp config/factory.yaml "$config.tmp"
+    mv "$config.tmp" "$config"
+fi
+# Build on the destination GPU. Keep the previous engine until compilation succeeds.
+if python3 -c 'import sys,yaml; sys.exit(0 if any(p.get("enabled", True) and p["settings"].get("model_path")=="/var/lib/custom-vision/best.engine" for p in yaml.safe_load(open(sys.argv[1]))["pipelines"]) else 1)' "$config"; then
+    sha256sum -c --quiet engine-inputs.sha256
+    key=$(sha256sum engine-inputs.sha256 /etc/nv_tegra_release /usr/src/tensorrt/bin/trtexec | sha256sum)
+    if [[ ! -s "$state/best.engine" || ! -s "$state/key" || $(cat "$state/key") != "$key" ]] ||
+       ! sha256sum -c --quiet "$state/engine.sha256"; then
+        echo "Building FP16 FUEL engine on this Jetson"
+        tmp=$(mktemp -d "$state/build-XXXXXXXX")
+        trap 'rm -rf "$tmp"' EXIT
+        bash scripts/build_engine.sh models/fuel-512/best.onnx "$tmp/best.engine"
+        test -s "$tmp/best.engine"
+        mv "$tmp/best.engine" "$state/best.engine"
+        rmdir "$tmp"
+        trap - EXIT
+        sha256sum "$state/best.engine" >"$state/engine.sha256"
+        echo "$key" >"$state/key"
+    fi
+fi
+exec /usr/bin/python3 -m custom_vision.app --config "$config"

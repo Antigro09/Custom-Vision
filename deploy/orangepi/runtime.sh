@@ -22,7 +22,7 @@ rsync -aL --exclude='__pycache__' --exclude='site-packages' --exclude='*/test/' 
     native ntcore wpinet wpiutil robotpy_* pyntcore-* "$lib/site-packages/"
 )
 rsync -a --exclude='__pycache__' --exclude='.DS_Store' custom_vision "$app/"
-cp scripts/{benchmark_apriltags,demo_apriltags,compare_tag_profiles}.py "$app/scripts/"
+cp scripts/{benchmark_apriltags,benchmark_rk3588,demo_apriltags,compare_tag_profiles}.py "$app/scripts/"
 # The OS provides libc and the loader. Ship the direct and transitive library closure for
 # the C++ core, Python modules and v4l2-ctl under a process-local library path.
 find "$app" "$venv" -type f \( -name '*.so*' -o -name python3 -o -name v4l2-ctl \) -print0 |
@@ -41,6 +41,7 @@ python - <<'PY'
 from pathlib import Path
 import yaml, json, importlib.metadata as meta
 dest = Path("/tmp/payload/home/vision/Custom-Vision")
+(dest/"config"/"orange-pi-tags.yaml").write_bytes(Path("config/orange-pi-tags.yaml").read_bytes())
 (dest/"config"/"four-camera-template.yaml").write_bytes(Path("config/orange-pi-four.yaml").read_bytes())
 cfg = yaml.safe_load(Path("config/orange-pi-tags.yaml").read_text())
 cfg["networktables"]["enabled"] = True

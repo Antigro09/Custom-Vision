@@ -879,3 +879,33 @@ def test_processed_fps_window_absorbs_jitter_but_reports_real_slowdown_and_reset
     assert len(state["completion_times"]) <= 17
     state["failed"] = True
     assert app.processed_fps(state, 19.) == 0.
+
+
+def test_pi_preview_negotiates_only_uncalibrated_grayscale(monkeypatch):
+    camera = dict(source=0, backend="v4l2", width=1280, height=800,
+                  fps=60, fourcc="MJPG", mjpeg_grayscale=True)
+    tag = dict(type="apriltag", camera=camera)
+    role = "orange_pi_5_tags"
+    group = [(tag, None)]
+    preview = app._pi_preview_settings(group, role)
+    assert preview["_pi_preview"] and "_pi_preview" not in camera
+    assert app._pi_preview_settings(group, None) is camera
+    assert app._pi_preview_settings(group * 2, role) is camera
+    for key in ("calibration", "calibration_data"):
+        assert app._pi_preview_settings([(dict(tag, **{key: "present"}), None)], role) is camera
+
+    class Capture:
+        def set(self, *args):
+            return True
+
+        def get(self, key):
+            return {app.cv2.CAP_PROP_FRAME_WIDTH: 1280, app.cv2.CAP_PROP_FRAME_HEIGHT: 720}[key]
+
+        def isOpened(self):
+            return True
+
+    monkeypatch.setattr(app.cv2, "VideoCapture", lambda *args: Capture())
+    monkeypatch.setattr(app, "physical_device", lambda *args: None)
+    monkeypatch.setattr(app, "LatestFrameCapture", lambda capture: capture)
+    assert app.open_camera(preview).shape == (720, 1280)
+    assert app.open_camera(camera).shape == (800, 1280)
