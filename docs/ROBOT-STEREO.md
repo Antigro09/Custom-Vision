@@ -2,6 +2,8 @@
 
 I'd keep the current FUEL detector running and train one small **robot** detector on the rectified left image. Stereo answers how far away the visible surface is. Tracking answers how fast it moves. That gives us three separate tests when something goes wrong. We can start labeling ordinary color video today.
 
+See [the public robot detector pilot](ROBOT-PILOT.md) for the first Mac training run, data sources, scoring commands and limits.
+
 ## What to bring back from practice
 
 1. **Pilot target — 1,000 reviewed frames.** Aim for ten independent session groups of five 20-second clips each. Sample one frame per second, then replace near-duplicates with more interesting frames from the same group. Target 750 with robots and 250 empty or misleading scenes. Keep the complete clips for tracking. Start with a few clips now, then seek different robots, practice sites and days. Two cameras looking at one run belong to one group.
