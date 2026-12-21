@@ -82,6 +82,28 @@ for backend in ("native","pupil"):
     detector_detections = detector.localization.enrich(found,gray.shape)["detections"]
     if hasattr(detector,"close"): detector.close()
     print(backend, "detected both uncalibrated practice tags")
+# Exercise the installed ARM64 CPU solver against an in-memory scene. Keep the
+# image uncalibrated and the existing uncalibrated transport check independent.
+from custom_vision.native_apriltags import native_capabilities
+from scripts.demo_apriltags import fixture
+caps = native_capabilities()
+assert caps["available"] and not any(caps[k] for k in (
+    "cuda_preprocess", "cuda_pose_compiled", "cuda_apriltag_compiled", "cuda_multitag_compiled"))
+pose_cfg = load_config("config/local.yaml")
+image, calibration, layout = fixture()
+pipeline = pose_cfg["pipelines"][0]
+pipeline["calibration_data"] = calibration
+pose_cfg["field_layout_data"] = layout
+detector = make_detector(pipeline, pose_cfg)
+try:
+    mono = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    pose = detector.localization.enrich(detector.process(mono), mono.shape)["localization"]
+    assert pose["valid"] and pose["pose_device"] == "cpu" and pose["method"] == "multitag_pnp"
+    assert sorted(pose["used_tag_ids"]) == [7, 12, 20] and pose["field_to_robot"] is None
+    np.testing.assert_allclose(pose["field_to_camera"]["translation_m"], [1., 2., .6], atol=.03)
+    print("ARM64 CPU MultiTag 3D synthetic pose passed without a robot mount or CUDA")
+finally:
+    detector.close()
 subprocess.run(["v4l2-ctl","--version"],check=True)
 ui = Dashboard(cfg["dashboard"])
 try:

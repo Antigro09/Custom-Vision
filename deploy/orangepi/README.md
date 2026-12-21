@@ -2,6 +2,25 @@
 
 The ready-to-flash local artifact is `build/orangepi/1086-tags-orangepi5-arm64.img.xz` in Custom-Vision. This is the team's custom application on [Armbian for Orange Pi 5](https://www.armbian.com/orangepi-5/), built for the **plain Orange Pi 5**. Other boards, including 5 Plus, require their own verified boot image. There is no Jetson inference engine or CUDA requirement on the Pi.
 
+## What is shared with the Jetson
+
+The image packages the same Custom Vision application and dashboard. The
+`orange_pi_5_tags` profile accepts CPU AprilTags only. Its native ARM64
+detector, grayscale MJPEG input, 3D pose solver, multitag localization and
+Java `camera_v1` output work without CUDA or TensorRT. The single-camera
+and four-camera templates both start without calibration. Use a measured
+camera calibration for 3D and add the measured mount and tag layout for
+robot field pose. Keep the Jetson object profile and engine on the Jetson.
+
+A GitHub push does not change a flashed card. The service loads the installed
+files in `/home/vision/Custom-Vision` and `config/local.yaml`. The image
+also includes a board-specific Python runtime and native module. Preserve
+the board's configuration and calibration with `./deploy/orangepi/manage.sh pull`
+before replacing anything. Keep an existing working card as a fallback.
+An updated dashboard requires installing the matching app files or using a
+fresh image. The Brio configuration in the build stage is a test input only.
+The flash image contains the Pi profiles.
+
 ## First boot
 
 1. From Custom-Vision on this Mac, run `./deploy/orangepi/manage.sh verify`. The helper verifies the compressed image against the adjacent SHA-256 file and compares the paired public key with this build. Preserve the laptop key at `~/.ssh/1086_orangepi5`. Only the public key was placed in the image. The dedicated local private key has no passphrase. Keep it private and keep the image specific to this setup.
@@ -60,4 +79,7 @@ Compare detection rate, false IDs, surveyed pose error, ambiguity, p95 and p99 l
 
 Run `./deploy/orangepi/build.sh` from Custom-Vision with Docker available. The recipe pins a signed Armbian 26.11.3 Trixie vendor 6.1.172 base and checks its digest and signing fingerprint. It stages only selected source and CPU packages. The overlay provisions an operator key and first-boot host key generation, enlarges the ext4 partition and preserves the Rockchip boot region. No block device is selected by the build. Set `VISION_IDENTITY` to a dedicated Ed25519 key pair before rebuilding to change the operator.
 
-Use the adjacent `.sha256` file and `./deploy/orangepi/manage.sh verify` for the current paired image. A rebuild can yield a different digest. The build checked GPT, ext4, loader bytes, installed hashes, SSH authentication in a disposable copy, a local dashboard session and NT loopback. ARM64 container tests had 243 passes and 29 skips. On the Mac's ARM64 container a three-tag rendered scene passed 240/240 frames per backend, with two-thread p95 compute times of 1.61/1.76 ms native and 1.49/1.58 ms Pupil. These runs omit camera, USB, display and network costs. Board boot, cooling, actual memory use, camera compatibility and on-board speed remain unverified.
+Use the adjacent `.sha256` file and `./deploy/orangepi/manage.sh verify` for the current paired image. A rebuild can yield a different digest. The build checked GPT, ext4, loader bytes, installed hashes, SSH authentication in a disposable copy, a local dashboard session and NT loopback. The latest ARM64 container check had 262 passes and 29 skips.
+The image readback also checks a synthetic calibrated three-tag CPU pose
+without writing any camera calibration or robot mount into the image.
+In an earlier run on the Mac's ARM64 container a three-tag rendered scene passed 240/240 frames per backend, with two-thread p95 compute times of 1.61/1.76 ms native and 1.49/1.58 ms Pupil. These runs omit camera, USB, display and network costs. Board boot, cooling, actual memory use, camera compatibility and on-board speed remain unverified.

@@ -10,7 +10,8 @@ def stage(out):
     out.mkdir(exist_ok=True, parents=True)
     files = ["config/orange-pi-four.yaml", "CMakeLists.txt", "pyproject.toml", "config/orange-pi-tags.yaml",
              "config/vision.yaml", "config/objects.yaml", "config/jetson-track.yaml",
-             "config/jetson-stereo.yaml", "deploy/orangepi/compile.sh"]
+             # Shared camera-control tests use the Brio fixture. runtime.sh only installs Pi profiles.
+             "config/jetson-brio.yaml", "config/jetson-stereo.yaml", "deploy/orangepi/compile.sh"]
     for pattern in ("custom_vision/*.py", "custom_vision/static/*.html",
                     "custom_vision/static/*.js", "custom_vision/static/*.css",
                     "native/*.cpp", "native/*.hpp", "native/*.h", "native/*.cu", "native/*.c",
