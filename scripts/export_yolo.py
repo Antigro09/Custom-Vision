@@ -46,6 +46,15 @@ def validate_export_shapes(inputs, outputs, task, input_size):
         raise ValueError(f'Expected YOLO26 end-to-end [1,N,{6 + mask_channels}], N in1..300; got {outputs}')
 
 
+def validate_raw_head(outputs, labels, width, height, operators):
+    """An additional class adds one score per anchor, never a fixed detection budget."""
+    anchors = sum((width // stride) * (height // stride) for stride in (8, 16, 32))
+    if labels not in (["fuel"], ["robot"], ["fuel", "robot"]):
+        raise ValueError("Unsupported raw detector class order")
+    if list(outputs.values()) != [[1, 4 + len(labels), anchors]] or "TopK" in operators:
+        raise ValueError("Expected every raw anchor with no TopK operator")
+
+
 def limit_fuel_candidates(graph, limit):
     """Keep the best raw fuel proposals on GPU, then apply bounded classwise NMS on host.
 
@@ -83,7 +92,7 @@ def main():
     p.add_argument('--max-detections',type=int,default=64,
                    help='Legacy TopK or end-to-end exports only. Ignored for the full FUEL head.')
     head = p.add_mutually_exclusive_group()
-    head.add_argument('--raw-full',action='store_true',help='Return every one-to-many FUEL candidate, without TopK')
+    head.add_argument('--raw-full',action='store_true',help='Return every one-to-many FUEL or robot candidate, without TopK')
     head.add_argument('--raw-topk',action='store_true',help='Reproduce a legacy fixed TopK export for comparison')
     head.add_argument('--end-to-end',action='store_true',help='Use the model-specific end-to-end head')
     p.add_argument('--build-engine',action='store_true')
@@ -103,10 +112,13 @@ def main():
     model=YOLO(str(checkpoint))
     if model.task not in ('detect','segment'): p.error('Only object detection and instance segmentation are supported')
     model_name=type(model.model.model[-1]).__name__
-    is_fuel = model.task == 'detect' and list(model.names.values()) == ['fuel']
-    if (args.raw_topk or args.raw_full) and not is_fuel:
-        p.error('Raw export requires one detection class named fuel')
-    raw = is_fuel and not args.end_to_end
+    labels=[model.names[index] for index in range(len(model.names))]
+    detect = model.task == 'detect'
+    if args.raw_topk and not (detect and labels == ['fuel']):
+        p.error('Legacy TopK only supports a single FUEL class')
+    if args.raw_full and not (detect and labels in (['fuel'], ['robot'], ['fuel','robot'])):
+        p.error('Raw export requires fuel, robot, or ordered fuel + robot')
+    raw = args.raw_full or (detect and labels in (['fuel'], ['fuel','robot']) and not args.end_to_end)
     # In the pinned exporter nms=None selects raw xywh, nms=False selects one-to-one.
     # FP32 I/O, fixed batch1. TensorRT selects
     # FP16 internal kernels later. No package auto-installs or system changes.
@@ -129,12 +141,9 @@ def main():
         if list(inputs.values())!=[[1,3,args.height,args.width]]:
             raise ValueError('Unexpected input dimensions')
         if not args.raw_topk:
-            anchors = sum((args.width // stride) * (args.height // stride) for stride in (8, 16, 32))
-            if list(outputs.values()) != [[1, 5, anchors]] or any(node.op_type == "TopK" for node in graph.graph.node):
-                raise ValueError("Expected every raw FUEL anchor with no TopK operator")
+            validate_raw_head(outputs,labels,args.width,args.height,(node.op_type for node in graph.graph.node))
     else:
         validate_export_shapes(inputs,outputs,model.task,[args.width,args.height])
-    labels=[model.names[index] for index in range(len(model.names))]
     metadata={'ultralytics_version':ultralytics.__version__,'task':model.task,'output_format':'yolov8_raw' if raw else 'yolo26_end2end',
               'branch':'one_to_many_topk' if args.raw_topk else ('one_to_many_full' if raw else 'one_to_one'),
               'input_size':[args.width,args.height],'labels':labels,'head_type':model_name,'outputs':outputs,

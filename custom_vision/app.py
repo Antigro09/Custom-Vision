@@ -111,6 +111,12 @@ def _open_one(settings, *, device_clock=False):
         raise
 
 
+def _joint_fuel(cfg):
+    settings = cfg.get("settings", {})
+    return (cfg.get("type") == "object" and settings.get("backend") in ("opencv_onnx", "tensorrt")
+            and settings.get("labels") == ["fuel", "robot"])
+
+
 def make_detector(cfg, config):
     if cfg['type']=='apriltag':
         from .localization import Localization
@@ -136,7 +142,8 @@ def make_detector(cfg, config):
         return detector
     from .objects import ObjectPipeline
     from .object_geometry import ObjectGeometry
-    geometry=ObjectGeometry(cfg.get('geometry',{}),cfg.get('calibration_data'),cfg.get('robot_to_camera'))
+    geometry=ObjectGeometry(cfg.get('geometry',{}),cfg.get('calibration_data'),cfg.get('robot_to_camera'),
+                            joint_fuel=_joint_fuel(cfg))
     if "stereo" in cfg.get("camera", {}) and cfg.get("pickup", {}).get("mode") != "pixels":
         geometry.configure_stereo(cfg["camera"])
     watch = None
@@ -362,6 +369,8 @@ class Runtime:
                 state.update(last_frame=captured,frame_id=frame_id,failed=False,last_publish=now if processed_at is None else processed_at,
                              fps=payload.get('fps',0.))
             binding_id = getattr(self, "bindings", {}).get(cfg["name"], 0)
+            if _joint_fuel(cfg):
+                payload["_joint_fuel"] = True
             if self.config.get("device_role") == "orange_pi_5_tags":
                 payload["_practice_tag"] = binding_id
             if "pickup" in cfg:

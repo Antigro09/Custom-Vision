@@ -131,7 +131,7 @@ def merge(base, tiles, zoomed, t):
     """
     result = list(base)
     for hit in zoomed:
-        if hit.get("ball_count", 1) < 3 or hit["confidence"] < .75:
+        if hit.get("label") != "fuel" or hit.get("ball_count", 1) < 3 or hit["confidence"] < .75:
             continue
         a, b, c, d = hit["bbox_xyxy"]
         for tile in tiles:
@@ -148,7 +148,7 @@ def merge(base, tiles, zoomed, t):
             keep, replaced = [], 0
             for old in result:
                 x0, y0, x1, y1 = old["bbox_xyxy"]
-                if x0 >= right or y0 >= bottom or x1 <= left or y1 <= top:
+                if old.get("label") != "fuel" or x0 >= right or y0 >= bottom or x1 <= left or y1 <= top:
                     keep.append(old)
                 elif (x0 >= left-margin and x1 <= right+margin and
                       y0 >= top-margin and y1 <= bottom+margin):

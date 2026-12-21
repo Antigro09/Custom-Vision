@@ -100,6 +100,6 @@ For the shape and size report, use the CPU results from the previous command. Th
   --output data/robot-public-v1-recheck/box-report.json
 ```
 
-## What I'd do next
+## Follow-up
 
-Keep the original pilot frozen. There are 74 extra reviewed negatives for a future paired training comparison in the private `data/robot-negatives-v1/train.txt` (27 Parallax equipment/FUEL crops and 47 Kaggle Note scenes). These empty labels only apply to the robot class. Load that explicit file list. The separate project516 review folder stays out. Then [capture from our actual mount](ROBOT-STEREO.md) and reserve entire days and chassis for evaluation. I'd prioritize misses near the bumper and false stops on loose FUEL over another point on broadcast AP.
+I kept the pilot frozen for [the shared FUEL and robot comparison](JOINT-DETECTOR.md). The 47 reviewed 2024 Note negatives joined training. The 27 Parallax equipment and FUEL crops only had robot labels, so they stayed outside the joint set. The next priority is [recording our actual stereo mount](ROBOT-STEREO.md) and reserving entire days and chassis for evaluation.

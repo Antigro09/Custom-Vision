@@ -1,4 +1,4 @@
-// Raw, single-class YOLO head. Exact FP32 letterbox reversal and greedy NMS.
+// Raw one-class or joint FUEL/robot YOLO head. Exact FP32 letterbox reversal and greedy NMS.
 // TensorRT owns the output buffer until this synchronous call returns.
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -12,6 +12,7 @@ namespace {
 struct Box {
     float x0, y0, x1, y1, score, area;
     size_t count = 1;
+    bool robot = false;
 };
 
 // Only numeric boxes have been materialized. Merge before allocating Python
@@ -23,11 +24,12 @@ void groupFuel(std::vector<Box>& hits) {
     spans.reserve(hits.size());
     std::vector<size_t> parent(hits.size());
     for (size_t i = 0; i < hits.size(); ++i) {
+        parent[i] = i;
         const auto &b = hits[i];
+        if (b.robot) continue;
         const double x = (double(b.x0) + b.x1)*.5, y = (double(b.y0) + b.y1)*.5;
         const double r = .65*std::max(double(b.x1)-b.x0, double(b.y1)-b.y0);
         spans.push_back({x-r,x+r,x,y,r,i});
-        parent[i] = i;
     }
     auto root = [&](size_t i) {
         while (parent[i] != i) {
@@ -113,12 +115,15 @@ bool overlaps(const Box &a, const Box &b, float threshold) {
 
 py::list decode(const py::array_t<float, py::array::c_style>& raw, const py::str& label,
                 int width, int height, float sx, float sy, int left, int top,
-                float cutoff, float threshold, bool group_fuel, const py::object& image) {
-    if (raw.ndim() != 3 || raw.shape(0) != 1 || raw.shape(1) != 5 ||
+                float cutoff, float threshold, bool group_fuel, const py::object& image, bool joint) {
+    if (raw.ndim() != 3 || raw.shape(0) != 1 || raw.shape(1) != (joint ? 6 : 5) ||
         width <= 0 || height <= 0 || !(std::isfinite(sx) && sx > 0) ||
         !(std::isfinite(sy) && sy > 0) || !(cutoff >= 0 && cutoff <= 1) ||
         !(threshold >= 0 && threshold <= 1))
-        throw std::invalid_argument("Expected contiguous [1,5,N] and a valid letterbox and thresholds");
+        throw std::invalid_argument(joint ? "Expected [1,6,N] and valid transform and thresholds" :
+                                    "Expected contiguous [1,5,N] and a valid letterbox and thresholds");
+    if (joint && !label.equal(py::str("fuel")))
+        throw std::invalid_argument("Joint classes must be fuel then robot");
     const unsigned char* bgr = nullptr;
     if (!image.is_none()) {
         using Image = py::array_t<unsigned char, py::array::c_style>;
@@ -140,18 +145,19 @@ py::list decode(const py::array_t<float, py::array::c_style>& raw, const py::str
         // Most scores are background. Check geometry only for qualified rows
         // or invalid probabilities, mirroring decode_yolo_output's finite mask.
         for (py::ssize_t i = 0; i < count; ++i) {
-            const float p = scores[i];
-            if (p >= 0 && p < cutoff) continue;
-            if (!std::isfinite(p) || !std::isfinite(cx[i]) || !std::isfinite(cy[i]) ||
+            const float f = scores[i], r = joint ? scores[count + i] : 0.f;
+            if (f >= 0 && r >= 0 && f < cutoff && r < cutoff) continue;
+            if (!std::isfinite(f) || !std::isfinite(r) || !std::isfinite(cx[i]) || !std::isfinite(cy[i]) ||
                 !std::isfinite(w[i]) || !std::isfinite(h[i])) continue;
-            if (p < 0 || p > 1)
+            const float p = std::max(f, r);
+            if (f < 0 || r < 0 || p > 1)
                 throw std::invalid_argument("YOLO class scores must be probabilities in [0,1]");
             const auto x = [&](float a) { return std::clamp((a-left)/sx, 0.f, float(width)); };
             const auto y = [&](float a) { return std::clamp((a-top)/sy, 0.f, float(height)); };
             const float x0 = x(cx[i] - w[i]*.5f), x1 = x(cx[i] + w[i]*.5f);
             const float y0 = y(cy[i] - h[i]*.5f), y1 = y(cy[i] + h[i]*.5f);
             if (x1 > x0 && y1 > y0)
-                hits.push_back({x0,y0,x1,y1,p,(x1-x0)*(y1-y0)});
+                hits.push_back({x0,y0,x1,y1,p,(x1-x0)*(y1-y0),1,r > f});
         }
         std::stable_sort(hits.begin(), hits.end(), [](const Box& a, const Box& b) {
             return a.score > b.score;
@@ -162,14 +168,14 @@ py::list decode(const py::array_t<float, py::array::c_style>& raw, const py::str
         for (size_t i = 0; i < hits.size(); ++i) {
             bool duplicate = false;
             for (size_t j = 0; j < accepted; ++j) {
-                if (overlaps(hits[i], hits[j], threshold)) { duplicate = true; break; }
+                if (hits[i].robot == hits[j].robot && overlaps(hits[i], hits[j], threshold)) { duplicate = true; break; }
             }
             if (!duplicate) hits[accepted++] = hits[i];
         }
         hits.resize(accepted);
         if (bgr) {
             hits.erase(std::remove_if(hits.begin(), hits.end(), [&](const Box& box) {
-                return !plausible(box, bgr, width);
+                return !box.robot && !plausible(box, bgr, width);
             }), hits.end());
         }
         if (group_fuel) groupFuel(hits);
@@ -177,8 +183,8 @@ py::list decode(const py::array_t<float, py::array::c_style>& raw, const py::str
     for (const auto& b : hits) {
         const double x0=b.x0, y0=b.y0, x1=b.x1, y1=b.y1;
         py::dict item;
-        item["class_id"] = 0;
-        item["label"] = label;
+        item["class_id"] = int(b.robot);
+        item["label"] = b.robot ? py::str("robot") : label;
         item["confidence"] = b.score;
         item["bbox_xyxy"] = py::list(py::make_tuple(x0, y0, x1, y1));
         item["center"] = py::list(py::make_tuple((x0+x1)/2, (y0+y1)/2));
@@ -192,10 +198,12 @@ py::list decode(const py::array_t<float, py::array::c_style>& raw, const py::str
 }
 
 PYBIND11_MODULE(_fuel_decode, module) {
+    module.attr("supports_joint") = true;
     module.def("may_have_cluster", &mayHaveCluster, py::arg("raw").noconvert(),
                py::arg("floor"), py::arg("size"));
     module.def("decode", &decode, py::arg("raw").noconvert(), py::arg("label"),
                py::arg("width"), py::arg("height"), py::arg("sx"), py::arg("sy"),
                py::arg("left"), py::arg("top"), py::arg("cutoff"), py::arg("threshold"),
-               py::arg("group_fuel") = false, py::arg("image") = py::none());
+               py::arg("group_fuel") = false, py::arg("image") = py::none(),
+               py::arg("joint") = false);
 }

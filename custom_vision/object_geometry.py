@@ -17,6 +17,11 @@ from .calibration import validate_calibration
 from .localization import CV_TO_NWU, _rpy_rotation, validate_robot_to_camera
 
 
+def joint_pickup_class(detection):
+    """Only class 0 is a pickup in the ordered ['fuel', 'robot'] detector."""
+    return detection.get("label") == "fuel" and detection.get("class_id") == 0
+
+
 _DEFAULTS = {
     "target_height_m": None, "anchor": "bbox_center", "min_range_m": 0.05,
     "max_range_m": 5.0, "min_downward_angle_deg": 8.0,
@@ -98,7 +103,8 @@ class ObjectGeometry:
     """
 
     def __init__(self, settings: dict | None, calibration: dict | None = None,
-                 robot_to_camera: dict | None = None):
+                 robot_to_camera: dict | None = None, *, joint_fuel=False):
+        self.joint_fuel = joint_fuel
         self.settings = validate_geometry_settings(settings)
         self.calibration = validate_calibration(calibration) if calibration is not None else None
         self.robot_to_camera = validate_robot_to_camera(robot_to_camera)
@@ -400,7 +406,11 @@ class ObjectGeometry:
             anchors, indices = [], []
             for index, detection in enumerate(result):
                 reason = problem
-                if detection.get("ball_count", 1) > 1:
+                # Do this before either projection. A robot may occlude a ball,
+                # but must never enter its correspondence or association set.
+                if self.joint_fuel and not joint_pickup_class(detection):
+                    reason = "non_pickup_class"
+                elif detection.get("ball_count", 1) > 1:
                     reason = "image_cluster_has_no_metric_anchor"
                 if reason is None and self._class_key(detection) is None:
                     reason = "missing_or_invalid_class_identity"

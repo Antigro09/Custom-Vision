@@ -169,13 +169,14 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
             f"output with {expected_channels} channels, got {output.shape}; check output_format, task and labels."
         )
     candidates = candidates.astype(np.float32, copy=False)
-    # The single-class FUEL export usually has very few surviving candidates.
+    # Most anchors are background. Filter before materializing boxes and class IDs.
     # Reject non-finite rows and invalid probabilities before the early cutoff.
     finite = np.all(np.isfinite(candidates), axis=1)
     single = output_format == "yolov8_raw" and len(labels) == 1
-    if single:
-        scores = candidates[:, 4]
-        if np.any(finite & ((scores < 0) | (scores > 1))):
+    if output_format == "yolov8_raw":
+        probabilities = candidates[:, 4:4 + len(labels)]
+        scores = probabilities[:, 0] if single else probabilities.max(axis=1)
+        if np.any(finite[:, None] & ((probabilities < 0) | (probabilities > 1))):
             raise ValueError("YOLO class scores must be probabilities in [0,1]; logits are unsupported.")
         finite &= scores >= confidence_threshold
         if not np.any(finite):
@@ -316,11 +317,12 @@ class ObjectPipeline:
             raise ValueError("group_fuel must be boolean")
         self.check_fuel_shape = config.get("check_fuel_shape", False)
         self.refine_small_fuel = config.get("refine_small_fuel", False)
-        from .fuel_groups import supports_refinement
+        from .fuel_groups import supports_refinement, validate_joint_settings
+        validate_joint_settings(config)
         if type(self.refine_small_fuel) is not bool or (self.refine_small_fuel and not supports_refinement(config)):
-            raise ValueError("refine_small_fuel requires a grouped single-class raw FUEL detector")
+            raise ValueError("refine_small_fuel requires grouped raw FUEL or FUEL + robot detection")
         if type(self.check_fuel_shape) is not bool or (self.check_fuel_shape and not supports_refinement(config)):
-            raise ValueError("check_fuel_shape requires a grouped single-class raw FUEL detector")
+            raise ValueError("check_fuel_shape requires grouped raw FUEL or FUEL + robot detection")
         self._native_decode = None
         self.last_timings = {}
         if calibration is not None:
@@ -390,17 +392,39 @@ class ObjectPipeline:
             path = Path(model_path).expanduser()
             if not path.is_file():
                 raise FileNotFoundError(f"Object detection model does not exist: {path}")
+            # A matching class count alone cannot establish the meaning of a box.
+            sidecar = path.with_suffix(".json")
+            if sidecar.is_file():
+                import hashlib
+                import json
+                joint = ["fuel", "robot"]
+                try:
+                    manifest = json.loads(sidecar.read_text())
+                except (OSError, ValueError):
+                    if self.labels == joint:
+                        raise
+                    manifest = {}
+                if self.labels == joint or (isinstance(manifest, dict) and manifest.get("labels") == joint):
+                    if (not isinstance(manifest, dict) or manifest.get("labels") != self.labels
+                            or manifest.get("output_format") != self.output_format
+                            or manifest.get("task") != self.task or manifest.get("input_size") != list(self.input_size)):
+                        raise ValueError("Joint export manifest conflicts with detector settings")
+                    digest = manifest.get("engine_sha256" if self.backend == "tensorrt" else "onnx_sha256")
+                    if digest and hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                        raise ValueError("Joint model digest differs from its export manifest")
             if self.backend == "tensorrt":
                 from .tensorrt_backend import TensorRTEngine
 
                 if (self.task == "detect" and self.output_format == "yolov8_raw"
-                        and len(self.labels) == 1 and self.allowed_class_ids is None):
+                        and (len(self.labels) == 1 or self.labels == ["fuel", "robot"])
+                        and self.allowed_class_ids is None):
                     try:
-                        from ._fuel_decode import decode as native_decode
+                        from . import _fuel_decode
                     except ImportError:
                         pass  # Portable NumPy decoder, including on a clean install.
                     else:
-                        self._native_decode = native_decode
+                        if len(self.labels) == 1 or getattr(_fuel_decode, "supports_joint", False):
+                            self._native_decode = _fuel_decode.decode
                 self._model = TensorRTEngine(path, len(self.labels), output_format=self.output_format, task=self.task)
                 expected = (1, 3, self.input_size[1], self.input_size[0])
                 if self._model.input_shape != expected:
@@ -469,19 +493,25 @@ class ObjectPipeline:
                 nonlocal grouped_in_decoder
                 if self.refine_small_fuel and mapping is transform:
                     from .fuel_refine import regions
-                    if isinstance(outputs, np.ndarray) and outputs.shape[:2] == (1, 5) and outputs.ndim == 3:
-                        crops.extend(regions(outputs, mapping, frame_bgr))
+                    if isinstance(outputs, np.ndarray) and outputs.ndim == 3 and outputs.shape[:2] == (1, 4 + len(self.labels)):
+                        proposals = outputs
+                        if self.labels == ["fuel", "robot"]:
+                            # Never alter TensorRT's shared, reusable output.
+                            proposals = outputs[:, :5].copy()
+                            proposals[0, 4, outputs[0, 5] > outputs[0, 4]] = 0.
+                        crops.extend(regions(proposals, mapping, frame_bgr))
                 check = None
                 if self.check_fuel_shape:
                     check = np.ascontiguousarray(frame_bgr if mapping is transform else view)
                 if (self._native_decode is not None and outputs.dtype == np.float32
                         and outputs.flags.c_contiguous and outputs.flags.aligned):
-                    grouped_in_decoder = self.group_fuel and self.labels == ["fuel"]
+                    joint = self.labels == ["fuel", "robot"]
+                    grouped_in_decoder = self.group_fuel and (joint or self.labels == ["fuel"])
+                    optional = (check, True) if joint else (() if check is None else (check,))
                     return self._native_decode(outputs, self.labels[0], mapping.original_width,
                                                mapping.original_height, mapping.scale_x, mapping.scale_y,
                                                mapping.pad_left, mapping.pad_top, self.confidence_threshold,
-                                               self.iou_threshold, grouped_in_decoder,
-                                               *(() if check is None else (check,)))
+                                               self.iou_threshold, grouped_in_decoder, *optional)
                 if self.task == "segment":
                     if not isinstance(outputs, (tuple, list)) or len(outputs) != 2:
                         raise ValueError("Segmentation needs detection and prototype outputs.")
@@ -500,7 +530,7 @@ class ObjectPipeline:
                                           mask_threshold=self.mask_threshold, allowed_class_ids=self.allowed_class_ids)
                 if check is not None:
                     from .fuel_groups import plausible_fuel
-                    hits = [d for d in hits if plausible_fuel(check, d["bbox_xyxy"])]
+                    hits = [d for d in hits if d["label"] != "fuel" or plausible_fuel(check, d["bbox_xyxy"])]
                 return hits
             if self.backend == "tensorrt":
                 # Decode while the engine lock protects its reusable pinned outputs.

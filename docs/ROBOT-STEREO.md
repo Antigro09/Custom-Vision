@@ -1,6 +1,6 @@
 # 1086 • How I'd train robot detection
 
-I'd keep the current FUEL detector running and train one small **robot** detector on the rectified left image. Stereo answers how far away the visible surface is. Tracking answers how fast it moves. That gives us three separate tests when something goes wrong. We can start labeling ordinary color video today.
+I'd run [one shared detector](JOINT-DETECTOR.md) on the rectified left image and keep the FUEL-only model as the control while we qualify it. Stereo answers how far away the visible surface is. Tracking answers how fast it moves. That gives us three separate tests when something goes wrong. We can start labeling ordinary color video today.
 
 See [the public robot detector pilot](ROBOT-PILOT.md) for the first Mac training run, data sources, scoring commands and limits.
 
@@ -13,7 +13,7 @@ See [the public robot detector pilot](ROBOT-PILOT.md) for the first Mac training
 
 ## Files and labels
 
-Keep the following private under data/robots-v1. Each stem identifies session, clip and pair. This example has one label row for one visible robot. Put a tight box around the visible chassis, mechanisms and bumpers. Clip at the image edge. Label each distinguishable robot separately. Avoid guesses behind occluders. Quarantine ambiguous frames for review. For verified negatives save an empty label file. Keep balls out of these robot labels. For FUEL training keep individual visible balls and group only for the preview.
+Keep the following private under data/left-joint-v1. Each stem identifies session, clip and pair. This example has one FUEL ball and one visible robot. Put a tight box around the visible chassis, mechanisms and bumpers. Clip at the image edge. Label each distinguishable robot separately. Avoid guesses behind occluders. Quarantine ambiguous frames for review. For verified negatives save an empty label file. Label each visible FUEL ball individually. Group only for the preview. If either class is missing annotations, keep the frame out of this fully labeled dataset. The earlier robot-only pilot used class 0 for robot. Remap it to 1 before combining sources.
 
 ```text
 raw/day03/cross01/pairs.csv
@@ -23,39 +23,41 @@ images/train/day03_cross01_000742.png
 labels/train/day03_cross01_000742.txt
 images/val/      labels/val/
 images/test/     labels/test/
-robot.yaml
+joint.yaml
 ```
 
 ```text
-0 0.5200 0.6100 0.2800 0.3000
+0 0.2800 0.7100 0.0450 0.0720
+1 0.5200 0.6100 0.2800 0.3000
 ```
 
 The [Ultralytics detection format](https://docs.ultralytics.com/datasets/detect/) uses class ID, center x, center y, width and height normalized to the saved image. Annotate at full resolution after rectification. A double-width left/right composite is never a training image. A regular webcam clip can supply appearance examples, with depth marked unavailable. Count results from the deployed left eye separately. Review the first 100 labels together before finishing the rest.
 
-Example robot.yaml, with path set to the local absolute dataset directory
+Example joint.yaml, with path set to the local absolute dataset directory
 
 ```yaml
-path: /absolute/path/to/data/robots-v1
+path: /absolute/path/to/data/left-joint-v1
 train: images/train
 val: images/val
 test: images/test
 names:
-  0: robot
+  0: fuel
+  1: robot
 ```
 
-## The first training run
+## Fine-tuning on fully labeled home footage
 
-On the training Mac, use the pinned export environment and trusted local YOLO26n initialization. Run in Custom-Vision. Use device 0 on a compatible training NVIDIA workstation. Keep JetPack libraries alone. Use a fresh run name per experiment.
+On the training Mac, use the pinned export environment and trusted local joint YOLO26n checkpoint. Run in Custom-Vision. Use device 0 on a compatible training NVIDIA workstation. Keep JetPack libraries alone. Use a fresh run name per experiment.
 
 ```bash
-.venv-export/bin/python scripts/train_yolo.py --data data/robots-v1/robot.yaml \
-  --weights models/yolo26n.pt --imgsz 640 --epochs 60 --batch 8 \
-  --device mps --name robot-left-v1
+.venv-export/bin/python scripts/train_yolo.py --data data/left-joint-v1/joint.yaml \
+  --weights data/training/joint-v2/weights/last.pt --imgsz 512 --epochs 60 --batch 8 \
+  --device mps --name joint-left-v1
 ```
 
-Start with the best validation checkpoint in data/training/robot-left-v1/weights. Tune confidence and suppression on validation by near-robot recall and false alarms per minute. Compare 640 and 512 input on identical clips. Freeze the model, preprocessing, thresholds and depth gates before opening test. Count a multi-frame robot as a track as well as per-frame detections. Report recall by range, occlusion and bumper color, false positives per minute, longest missed crossing, ID swaps, and time to first useful range. Track near misses manually. A thousand frames is a pilot budget. Add 250–500 distinct hard examples per round until new sessions stop exposing repeatable gaps.
+Start with the best validation checkpoint in data/training/joint-left-v1/weights. Tune confidence and suppression on validation by near-robot recall and false alarms per minute. Compare 640 and 512 input on identical clips. Freeze the model, preprocessing, thresholds and depth gates before opening test. Count a multi-frame robot as a track as well as per-frame detections. Report recall by range, occlusion and bumper color, false positives per minute, longest missed crossing, ID swaps, and time to first useful range. Track near misses manually. A thousand frames is a pilot budget. Add 250–500 distinct hard examples per round until new sessions stop exposing repeatable gaps.
 
-This command trains RGB appearance only. No robot weights or new runtime decoder ship with these notes. Keep its class map separate from the FUEL engine. A one-class robot model also outputs class zero. Sending that output through a FUEL-specific decoder could turn a robot into a pickup target.
+This command trains RGB appearance only. Use the regular trainer here only when every visible instance of both classes is annotated. For partially labeled archives use [the masked training recipe](JOINT-DETECTOR.md). The joint model uses 0 for FUEL and 1 for robot.
 
 ## Stereo and measured truth
 
@@ -88,6 +90,6 @@ session,clip,pair_id,track_id,class,visible,occluded,face_range_m,center_x_m,cen
 
 ## What would convince me to use it
 
-Replay the held-out full clips with the detector and depth pipeline together. Compare the current FUEL-only pipeline, a separate robot detector at a lower cadence with tracking between frames, and eventually a shared two-class model. A shared model needs exhaustive labels for **both** classes and a compatible class-aware decoder. Keep the original FUEL model as the control. Measure end-to-end capture-to-receipt p50/p95, dropped frames, peak memory, thermal behavior and FUEL recall on the actual Jetson, with tags handled by the Orange Pi.
+Replay the held-out full clips with the detector and depth pipeline together. Compare the current FUEL-only pipeline with the shared two-class model on the same clips. The paired specialist models serve as a desktop accuracy reference. Measure end-to-end capture-to-receipt p50/p95, dropped frames, peak memory, thermal behavior and FUEL recall on the actual Jetson, with tags handled by the Orange Pi.
 
 My first bench targets would be at least 95% visible-robot recall inside 3 m, p95 face error below 15 cm there, no missed close crossing in the recorded test, and no more than one percentage point of FUEL recall lost. Include sample counts and longest outage. These are proposed thresholds for another bench test. Real clearance must account for measured braking, latency, uncertainty and blind spots. Keep it in passive logging until robot tests support a separate decision to enable motion.

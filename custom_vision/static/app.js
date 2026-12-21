@@ -221,9 +221,11 @@ function updateObjectBackend() {
   const neural = ['tensorrt', 'opencv_onnx'].includes($('object-backend').value);
   $('object-neural-settings').hidden = !neural;
   const p = selectedPipeline();
+  const labels = $('object-labels').value.split(/[,\n]/).map(label => label.trim()).filter(Boolean);
+  const hasFuel = labels[0] === 'fuel' && (labels.length === 1 || (labels.length === 2 && labels[1] === 'robot'));
   $('object-refine-fuel').disabled = !neural || p?.type !== 'object' || !$('object-group-fuel').checked ||
     $('object-task').value !== 'detect' || $('object-format').value !== 'yolov8_raw' ||
-    $('object-labels').value.trim() !== 'fuel' || $('object-target-height').value.trim() !== '' ||
+    !hasFuel || $('object-target-height').value.trim() !== '' ||
     !!p.camera?.stereo || p.pickup?.mode === 'metric' || p.settings?.allowed_class_ids != null;
   for (const id of objectNeuralFields) $(id).disabled = selectedPipeline()?.type === 'apriltag' || !neural;
   $('object-check-fuel').disabled = $('object-refine-fuel').disabled;

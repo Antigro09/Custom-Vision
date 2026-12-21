@@ -3,9 +3,23 @@
 from math import isfinite
 
 
+def validate_joint_settings(settings, pickup=None):
+    """A reversed pair has identical tensor dimensions but unsafe pickup semantics."""
+    if settings.get("backend") not in ("opencv_onnx", "tensorrt"):
+        return
+    names = settings.get("labels")
+    if not isinstance(names, list) or len(names) != 2:
+        return
+    if {str(name).strip().lower() for name in names} == {"fuel", "robot"}:
+        if names != ["fuel", "robot"]:
+            raise ValueError("Joint labels must be exactly [fuel, robot] in training order")
+        if pickup is not None and pickup.get("label") != "fuel":
+            raise ValueError("Joint pickup.label must be fuel")
+
+
 def supports_refinement(settings):
     return (settings.get("backend") in ("tensorrt", "opencv_onnx") and settings.get("group_fuel")
-            and settings.get("labels") == ["fuel"] and settings.get("task", "detect") == "detect"
+            and settings.get("labels") in (["fuel"], ["fuel", "robot"]) and settings.get("task", "detect") == "detect"
             and settings.get("output_format", "yolov8_raw") == "yolov8_raw"
             and settings.get("allowed_class_ids") is None)
 

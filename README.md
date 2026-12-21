@@ -6,6 +6,8 @@
 
 The current kitbot splits the work. **Orange Pi 5** runs the [headless AprilTag appliance](deploy/orangepi/README.md), including the local dashboard. **Jetson** runs [stereo FUEL and obstacle perception](deploy/jetson/README.md) with optional TensorRT and CUDA. Start with [capture and training](docs/FUEL.md) and the [passive robot](../FRC-Swerve-Kitbot/README.md).
 
+The [shared FUEL and robot detector](docs/JOINT-DETECTOR.md) has a private desktop comparison and a passive Jetson preview. It is separate from the released images.
+
 Start robot code with the [WPILib 2026 Java driver](../Custom-Vision-Java/docs/SEASON.md) and [offline replay](../Custom-Vision-Java/docs/Vision-Cameras.html). Print the actual camera declarations with `./deploy/orangepi/manage.sh java` or `./deploy/jetson/device.sh java config/local.yaml` on the appropriate machine. Use `java-class` in place of `java` to generate a complete `TagCameras.java` or `ObjectCameras.java` file. The bounded `camera_v1` observation is opt-in through `networktables.java_stream`. Existing JSON, POI and practice consumers can run alongside it.
 
 The general application retains its existing AprilTag, object, segmentation, POI, calibration, preview and NetworkTables capabilities. CPU and GPU backends are selectable on supported platforms. Use the role-specific profiles for this robot. The older combined configurations below are available for separate development. Each camera processes the newest frame. Preview rendering runs separately on demand.

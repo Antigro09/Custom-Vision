@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>1086 · Object detection review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1780px;padding:24px clamp(16px,3vw,54px);font:15px system-ui;color:#f6f6f7;background:#16191d;font-variant-numeric:tabular-nums}
+header,nav,.line,footer,section>div{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,.line,footer,section>div{justify-content:space-between}
+header{border-bottom:1px solid #394048;padding-bottom:16px}h1,h2{font-size:19px;margin:0;font-weight:600;letter-spacing:-.02em}
+h1 b{background:#a6e6cc;color:#122621;padding:3px 8px;font-style:italic;margin-right:12px;border-radius:4px}
+h2{font-size:16px}small,#id,footer{color:#b6c0cc;font-size:13px}#id{font-family:monospace;overflow-wrap:anywhere}nav{padding:20px 0}button,select{color:inherit;background:#262c32;border:1px solid #47505b;border-radius:5px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover,select:hover{background:#37404a}button:disabled{opacity:.45}label{display:flex;gap:6px;align-items:center}input{accent-color:#a6e6cc}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px}section{min-width:0;border-top:2px solid #8797a7}section+section{border-color:#a6e6cc}section>div{padding:12px 0}
+.stage{display:grid;place-items:center;background:#0a0c0f;height:clamp(250px,45vh,660px);padding:0;position:relative}
+svg{width:100%;height:100%;position:absolute;inset:0}rect{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}rect.ref{stroke:#fff;stroke-width:1.4;stroke-dasharray:5 4}rect:hover{stroke-width:4}
+#steps{display:flex;gap:12px;align-items:center;flex:1;min-width:240px}#seek{flex:1;min-width:80px}.line{padding:0 0 14px}.line b{font-size:13px}
+#legend{display:flex;gap:15px;align-items:center}.fuel{color:#ffdb52}.robot{color:#5be3fc}
+.summary{background:#21262b;padding:14px;margin:10px 0 14px;line-height:1.65}
+footer{line-height:1.6}strong{font-weight:600}p{margin:0;line-height:1.5}
+@media(max-width:850px){main{grid-template-columns:1fr}.stage{height:36vh}body{font-size:14px}}
+</style>
+<header><h1><b>1086</b> Object detection review</h1><small id="bench"></small></header>
+<nav>
+<select id="scene" aria-label="Source"></select>
+<select id="filter" aria-label="Frame filter"><option value="all">All frames</option><option value="miss">Missed by joint model</option><option value="extra">Extra joint predictions</option><option value="clear">No visible target</option></select>
+<div id="steps"><button aria-label="Previous" id="prev">←</button><input id="seek" type="range" min="0" value="0" aria-label="Frame"><button aria-label="Next" id="next">→</button><span id="index"></span></div>
+</nav>
+<div class="line"><span id="id"></span><div id="legend"><span class="fuel">■ FUEL</span><span class="robot">■ Robot</span><label><input id="truth" type="checkbox" checked>Dashed reference</label></div></div>
+<main>
+<section><div><h2 id="a"></h2><small id="as"></small></div><div class="stage" id="left"></div><div><p id="am"></p></div></section>
+<section><div><h2>Shared detector</h2><small id="bs"></small></div><div class="stage" id="right"></div><div><p id="bm"></p></div></section>
+</main>
+<p class="summary" id="summary"></p>
+<footer><span>Confidence ≥ 0.25 · Match at IoU ≥ 0.50 · Before grouping · Hover a box for its score</span><label id="toggle"><input id="earlier" type="checkbox">Compare with first shared model</label></footer>
+<script>
+const {rows,scores}=/*RESULTS*/;
+const $=id=>document.getElementById(id);
+const ms=scores.desktop_forward_decode_ms;
+$('bench').textContent='Mac CPU · Median forward + decode · '+ms.separate.p50.toFixed(1)+' ms separate  /  '+ms.joint.p50.toFixed(1)+' ms shared';
+const labels={'mounted-v2':'9483 · Color onboard','mounted-extra-v2':'2025 · Grayscale onboard','mixed-v2':'REBUILT · Mixed crops','empty-v2':'Empty field & practice','project516':'FUEL · Practice','broadcast':'REBUILT · Robot labels only','manual-2024':'2024 · Manual labels','tiny-piles':'Small FUEL · Synthetic','medium-piles':'Medium FUEL · Synthetic'};
+for(const [key,name] of Object.entries(labels))if(rows.some(x=>x.group===key))$('scene').add(new Option(name,key));
+$('toggle').style.display=rows[0].previous?'flex':'none';
+const ns='http://www.w3.org/2000/svg';
+function el(name,attrs){
+ const obj=document.createElementNS(ns,name);
+ for(const [k,v] of Object.entries(attrs))obj.setAttribute(k,v);
+ return obj;
+}
+let pool=[],at=0;
+function show(dst,row,key,prefix){
+ const [w,h]=row.size;
+ const svg=el('svg',{viewBox:[0,0,w,h].join(' '),role:'img','aria-label':key+' detections'});
+ svg.append(el('image',{href:row.file,width:w,height:h}));
+ function draw(d,ref){
+  const [x,y,r,b]=d.bbox_xyxy;
+  const rect=el('rect',{x,y,width:r-x,height:b-y,stroke:d.label==='fuel'?'#ffdb52':'#5be3fc',class:ref?'ref':''});
+  const title=el('title',{});
+  title.textContent=d.label+' '+(ref?'reference':(d.confidence*100).toFixed(1)+'%');
+  if(ref)rect.setAttribute('pointer-events','none');
+  rect.append(title);svg.append(rect);
+ }
+ row[key].forEach(d=>draw(d,false));
+ if($('truth').checked)row.truth.forEach(d=>draw(d,true));
+ $(dst).replaceChildren(svg);
+ $(prefix+'s').textContent=row[key].length+(row[key].length===1?' prediction':' predictions');
+ $(prefix+'m').textContent=row.known.map(c=>{
+   const v=row.stats[key][c];
+   return (c==='fuel'?'FUEL':'Robot')+'  '+(v.tp+v.fn?v.tp+'/'+(v.tp+v.fn)+' matched':'none labeled')+' · '+v.fp+' extra';
+ }).join('     |     ');
+}
+function render(){
+ const base=$('earlier').checked?'previous':'separate';
+ $('a').textContent=base==='previous'?'First shared model':'Two separate detectors';
+ $('seek').value=at;
+ $('index').textContent=(pool.length?at+1:0)+' / '+pool.length;
+ $('prev').disabled=$('next').disabled=$('seek').disabled=pool.length<2;
+ const row=pool[at];
+ if(!row){
+   for(const id of ['as','bs','left','right','am','bm','summary'])$(id).replaceChildren();
+   $('id').textContent='No frames match this filter.';return;
+ }
+ $('id').textContent=row.file.split('/').pop()+'    '+row.size.join(' × ');
+ show('left',row,base,'a');show('right',row,'joint','b');
+ const summary=row.known.map(c=>{
+   const stats=scores.groups[row.group][c];
+   const stat=k=>{const v=stats[k];return (v.tp+v.fn?v.tp+'/'+(v.tp+v.fn)+' matched, ':'')+v.fp+' extra'};
+   return (c==='fuel'?'FUEL':'Robot')+' · '+stat('separate')+' separate vs '+stat('joint')+' shared';
+ });
+ if(row.group==='broadcast')summary.push('FUEL is unscored in these frames.');
+ $('summary').textContent='Full group · '+summary.join('   /   ');
+}
+function reset(){
+ const f=$('filter').value;
+ pool=rows.filter(r=>r.group===$('scene').value&&(f==='all'||(f==='clear'?!r.truth.length:Object.values(r.stats.joint).some(v=>f==='miss'?v.fn:v.fp))));
+ at=0;$('seek').max=Math.max(0,pool.length-1);render();
+}
+function move(d){if(pool.length){at=(at+d+pool.length)%pool.length;render()}}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('seek').oninput=e=>{at=Number(e.target.value);render()};
+$('filter').onchange=$('scene').onchange=reset;
+$('truth').onchange=$('earlier').onchange=render;
+document.onkeydown=e=>{if(!['INPUT','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key))move(e.key==='ArrowLeft'?-1:1)};
+reset();
+</script>
+</html>

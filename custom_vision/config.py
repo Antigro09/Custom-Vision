@@ -107,6 +107,9 @@ def validate_config(data, directory):
         if role == "jetson_objects" and pipeline["type"] != "object":
             raise ValueError("Jetson profile supports objects only")
         pickup = mapping(pipeline.get("pickup", {}), "pickup")
+        if pipeline["type"] == "object":
+            from .fuel_groups import validate_joint_settings
+            validate_joint_settings(settings, pipeline.get("pickup"))
         if boolean(pickup.get("visual_odometry", False), "pickup.visual_odometry") and pickup.get("mode") != "metric":
             raise ValueError("visual odometry requires calibrated metric stereo")
         if "pickup" in pipeline:

@@ -52,6 +52,34 @@ def wire_packet(payload):
     return wire_values(compact)
 
 
+def _joint_pickup_view(payload):
+    """Keep robot boxes on the dashboard and /result, outside pickup topics.
+
+    Existing Java getBestTarget() falls back to highest pixel confidence when
+    no metric track is selected. Removing only the selected flag would let a
+    robot win. Keep original box indexes in JSON and remap for camera_v1 only.
+    """
+    from .object_geometry import joint_pickup_class
+    detections = payload["detections"]
+    remap = {}
+    for index, detection in enumerate(detections):
+        if joint_pickup_class(detection):
+            remap[index] = len(remap)
+    if len(remap) == len(detections):
+        return payload
+    view = dict(payload, detections=[detections[i] for i in remap])
+    objects = payload.get("objects") or {}
+    if objects.get("targets"):
+        targets = [dict(t, detection_index=remap[t["detection_index"]])
+                   for t in objects["targets"]
+                   if joint_pickup_class(t) and t.get("detection_index") in remap]
+        selected = next((t for t in targets if t["track_id"] == objects.get("selected_track_id")), None)
+        view["objects"] = dict(objects, targets=targets, selected_target=selected,
+                               valid=bool(targets and objects.get("valid")),
+                               selected_track_id=selected["track_id"] if selected else None)
+    return view
+
+
 class Publisher:
     def __init__(self,config,stdout=False,*,clock_adapter=None):
         self.stdout=stdout
@@ -128,6 +156,7 @@ class Publisher:
         camera_info = payload.pop("_camera_info", None)
         motion = payload.pop("_motion", None)
         pickup=payload.pop("_pickup", None)
+        joint_fuel=payload.pop("_joint_fuel", False)
         tag_binding=payload.pop("_practice_tag", None)
         if self.instance is None and not self.stdout:
             return
@@ -146,7 +175,9 @@ class Publisher:
         # Only the optional verbose JSON topic is sampled. Always send fresh
         # availability transitions, invalidations and the atomic robot packets.
         now = time.monotonic_ns()
+        target_view = _joint_pickup_view(payload) if joint_fuel else payload
         state = (payload.get("connected"),payload["time_sync_valid"],bool(payload.get("detections")),
+                 bool(target_view.get("detections")),
                  bool((payload.get("localization") or {}).get("valid")),
                  bool((payload.get("objects") or {}).get("valid")),
                  bool((payload.get("poi") or {}).get("valid")))
@@ -183,6 +214,9 @@ class Publisher:
                     self.tables[name]["camera_info_v1"] = info
                     info.set(camera_info)
         topics=self.tables[name]
+        # Only the pickup-facing topics below consume this view. The complete
+        # JSON snapshot and the dashboard keep their original detections.
+        payload=target_view
         localization=payload.get('localization') or {}
         robot_pose=localization.get('field_to_robot')
         valid=bool(payload.get('connected') and localization.get('valid') and robot_pose)
