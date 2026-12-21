@@ -22,7 +22,7 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def verify(folder, paths, inputs):
+def verify(folder, paths, inputs, *, version="v6"):
     info, frames = load(folder)
     if (
         info["sha256"] != paths
@@ -37,7 +37,7 @@ def verify(folder, paths, inputs):
         if (
             not r["same_raw"]
             or not r["same_fuel"]
-            or fuel(r["v5"]) != fuel(r["v6"])
+            or any(fuel(r["v5"]) != fuel(r[k]) for k in paths)
             or any(
                 r[k] != anchor[k] for k in ("size", "truth", "group", "sha256", "known")
             )
@@ -49,9 +49,9 @@ def verify(folder, paths, inputs):
         raise ValueError("Mismatched comparison totals")
     runtime = {}
     for suffix in ("", "-grouped"):
-        run = read(folder / f"runtime-v6-opencv_onnx{suffix}.json")
+        run = read(folder / f"runtime-{version}-opencv_onnx{suffix}.json")
         if (
-            run["model_sha256"] != paths["v6"]
+            run["model_sha256"] != paths[version]
             or run["reference_sha256"] != info["frames_sha256"]
             or run["frames"] != len(frames)
             or run["group_fuel"] != bool(suffix)

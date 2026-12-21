@@ -180,6 +180,8 @@ def validate_config(data, directory):
                     raise ValueError(f'robot_to_camera.{key} requires three numbers')
                 for value in values: finite(value,f'robot_to_camera.{key}',-1000,1000)
         if pipeline['type']=='object':
+            from .robot_tracks import validate_tracking
+            validate_tracking(settings)
             boolean(settings.get("group_fuel", False), "settings.group_fuel")
             for option in ("refine_small_fuel", "check_fuel_shape"):
                 if boolean(settings.get(option, False), "settings."+option):

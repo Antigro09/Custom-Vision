@@ -402,6 +402,7 @@ class Runtime:
             # may have already consumed the entire freshness budget.
             # Do not enqueue inference that can only be discarded.
             if (started-captured)*1000>max_age:
+                if getattr(detector, "robot_tracks", None) is not None: detector.robot_tracks.reset()
                 if hasattr(detector,'geometry'): detector.geometry.reset()
                 with self.lock:
                     self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
@@ -411,7 +412,10 @@ class Runtime:
             # previous frame's clearance can be paired with a new detection.
             depth_job = depth_pool.submit(watch.observe,pair) if depth_pool else None
             try:
-                detections=detector.process(frame)
+                if getattr(detector, "robot_tracks", None) is not None:
+                    detections=detector.process(frame, captured=captured)
+                else:
+                    detections=detector.process(frame)
             except BaseException:
                 if depth_job is not None:
                     depth_job.result()
@@ -479,12 +483,14 @@ class Runtime:
                           fps=fps,dropped_frames=dropped_frames,
                           native_timings=native_timings)
             if (finished-captured)*1000>max_age:
+                if getattr(detector, "robot_tracks", None) is not None: detector.robot_tracks.reset()
                 if hasattr(detector,'geometry'): detector.geometry.reset()
                 self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
             else:
                 self.emit(cfg,frame_id,captured,detections,frame=frame,extras=extras,processed_at=finished)
         except Exception as exc:
             self.had_error=True
+            if getattr(detector, "robot_tracks", None) is not None: detector.robot_tracks.reset()
             if hasattr(detector,'geometry'): detector.geometry.reset()
             LOG.exception('Pipeline %s failed',cfg['name'])
             with self.lock: self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
@@ -558,6 +564,7 @@ class Runtime:
                     self.had_error=True
                     LOG.warning('%s',exc)
                     for cfg,detector in group:
+                        if getattr(detector, "robot_tracks", None) is not None: detector.robot_tracks.reset()
                         if hasattr(detector,'geometry'): detector.geometry.reset()
                         self.emit(cfg,frame_id,time.monotonic(),[],error=str(exc))
                     if cap is not None:

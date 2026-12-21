@@ -1,0 +1,2311 @@
+{
+  "sha256": {
+    "v5": "440bf66f6c6a0ed2c8b12a66227d95bd157559882ce9b3a8fcdfdee9bf29f9db",
+    "v6": "bc8721bfeef6dc71dc787ac2e2cf5153ab03e92ccf0406294552c8cc7818c4b1",
+    "v7": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc"
+  },
+  "training_views": 13515,
+  "box_iou": 0.5,
+  "confidence": 0.25,
+  "nms": 0.45,
+  "historical": {
+    "frames": 1913,
+    "frames_sha256": "a3e4febdb520addad50657fba12243b8e4b95f16e695d1e0627f97521b404feb",
+    "identical_fuel_and_geometry": 1913,
+    "desktop_forward_decode_ms_p50_p95": {
+      "v5": [
+        19.356457982212305,
+        25.21075017284602
+      ],
+      "v6": [
+        19.444416975602508,
+        25.36255000159144
+      ],
+      "v7": [
+        20.125375012867153,
+        26.306441589258608
+      ]
+    },
+    "opencv": {
+      "individual": {
+        "matched": 1913,
+        "fuel_reference_boxes": 6147,
+        "fuel_app_boxes": 6147,
+        "robot_reference_boxes": 1379,
+        "robot_app_boxes": 1379,
+        "clusters": 0
+      },
+      "grouped": {
+        "matched": 1913,
+        "fuel_reference_boxes": 3623,
+        "fuel_app_boxes": 3623,
+        "robot_reference_boxes": 1379,
+        "robot_app_boxes": 1379,
+        "clusters": 768
+      }
+    },
+    "panels": {
+      "expanded": {
+        "models": {
+          "v5": {
+            "frames": 521,
+            "tp": 225,
+            "fp": 68,
+            "fn": 277,
+            "negative": 186,
+            "alarm": 3,
+            "tall": 156,
+            "tall_tp": 56,
+            "matched75": 123,
+            "large": 44,
+            "large_tp": 13,
+            "precision": 0.7679180887372014,
+            "recall": 0.448207171314741,
+            "f1": 0.5660377358490566
+          },
+          "v6": {
+            "frames": 521,
+            "tp": 230,
+            "fp": 67,
+            "fn": 272,
+            "negative": 186,
+            "alarm": 4,
+            "tall": 156,
+            "tall_tp": 58,
+            "matched75": 125,
+            "large": 44,
+            "large_tp": 17,
+            "precision": 0.7744107744107744,
+            "recall": 0.4581673306772908,
+            "f1": 0.5757196495619524
+          },
+          "v7": {
+            "frames": 521,
+            "tp": 233,
+            "fp": 71,
+            "fn": 269,
+            "negative": 186,
+            "alarm": 3,
+            "tall": 156,
+            "tall_tp": 59,
+            "matched75": 129,
+            "large": 44,
+            "large_tp": 17,
+            "precision": 0.7664473684210527,
+            "recall": 0.4641434262948207,
+            "f1": 0.5781637717121588
+          },
+          "v5_spatial": {
+            "frames": 521,
+            "tp": 230,
+            "fp": 53,
+            "fn": 272,
+            "negative": 186,
+            "alarm": 5,
+            "tall": 156,
+            "tall_tp": 56,
+            "matched75": 116,
+            "large": 44,
+            "large_tp": 13,
+            "precision": 0.8127208480565371,
+            "recall": 0.4581673306772908,
+            "f1": 0.5859872611464968
+          },
+          "v6_spatial": {
+            "frames": 521,
+            "tp": 230,
+            "fp": 59,
+            "fn": 272,
+            "negative": 186,
+            "alarm": 4,
+            "tall": 156,
+            "tall_tp": 56,
+            "matched75": 118,
+            "large": 44,
+            "large_tp": 17,
+            "precision": 0.7958477508650519,
+            "recall": 0.4581673306772908,
+            "f1": 0.5815423514538559
+          },
+          "v7_spatial": {
+            "frames": 521,
+            "tp": 235,
+            "fp": 65,
+            "fn": 267,
+            "negative": 186,
+            "alarm": 6,
+            "tall": 156,
+            "tall_tp": 57,
+            "matched75": 120,
+            "large": 44,
+            "large_tp": 17,
+            "precision": 0.7833333333333333,
+            "recall": 0.4681274900398406,
+            "f1": 0.5860349127182045
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 10,
+            "lost": 5
+          },
+          "v7": {
+            "recovered": 11,
+            "lost": 3
+          },
+          "v5_spatial": {
+            "recovered": 10,
+            "lost": 5
+          },
+          "v6_spatial": {
+            "recovered": 12,
+            "lost": 7
+          },
+          "v7_spatial": {
+            "recovered": 17,
+            "lost": 7
+          }
+        }
+      },
+      "fourteen_matches": {
+        "models": {
+          "v5": {
+            "frames": 323,
+            "tp": 134,
+            "fp": 46,
+            "fn": 187,
+            "negative": 113,
+            "alarm": 2,
+            "large": 34,
+            "large_tp": 7,
+            "matched75": 74,
+            "tall": 122,
+            "tall_tp": 41,
+            "precision": 0.7444444444444445,
+            "recall": 0.4174454828660436,
+            "f1": 0.5349301397205589
+          },
+          "v6": {
+            "frames": 323,
+            "tp": 137,
+            "fp": 42,
+            "fn": 184,
+            "negative": 113,
+            "alarm": 2,
+            "large": 34,
+            "large_tp": 11,
+            "matched75": 74,
+            "tall": 122,
+            "tall_tp": 43,
+            "precision": 0.7653631284916201,
+            "recall": 0.42679127725856697,
+            "f1": 0.548
+          },
+          "v7": {
+            "frames": 323,
+            "tp": 141,
+            "fp": 44,
+            "fn": 180,
+            "negative": 113,
+            "alarm": 1,
+            "large": 34,
+            "large_tp": 11,
+            "matched75": 79,
+            "tall": 122,
+            "tall_tp": 44,
+            "precision": 0.7621621621621621,
+            "recall": 0.4392523364485981,
+            "f1": 0.5573122529644269
+          },
+          "v5_spatial": {
+            "frames": 323,
+            "tp": 135,
+            "fp": 33,
+            "fn": 186,
+            "negative": 113,
+            "alarm": 2,
+            "large": 34,
+            "large_tp": 7,
+            "matched75": 68,
+            "tall": 122,
+            "tall_tp": 42,
+            "precision": 0.8035714285714286,
+            "recall": 0.4205607476635514,
+            "f1": 0.5521472392638037
+          },
+          "v6_spatial": {
+            "frames": 323,
+            "tp": 138,
+            "fp": 32,
+            "fn": 183,
+            "negative": 113,
+            "alarm": 2,
+            "large": 34,
+            "large_tp": 11,
+            "matched75": 68,
+            "tall": 122,
+            "tall_tp": 42,
+            "precision": 0.8117647058823529,
+            "recall": 0.42990654205607476,
+            "f1": 0.5621181262729125
+          },
+          "v7_spatial": {
+            "frames": 323,
+            "tp": 142,
+            "fp": 35,
+            "fn": 179,
+            "negative": 113,
+            "alarm": 3,
+            "large": 34,
+            "large_tp": 11,
+            "matched75": 71,
+            "tall": 122,
+            "tall_tp": 43,
+            "precision": 0.8022598870056498,
+            "recall": 0.4423676012461059,
+            "f1": 0.570281124497992
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 5,
+            "lost": 2
+          },
+          "v7": {
+            "recovered": 8,
+            "lost": 1
+          },
+          "v5_spatial": {
+            "recovered": 3,
+            "lost": 2
+          },
+          "v6_spatial": {
+            "recovered": 6,
+            "lost": 2
+          },
+          "v7_spatial": {
+            "recovered": 10,
+            "lost": 2
+          }
+        }
+      },
+      "panorama": {
+        "models": {
+          "v5": {
+            "frames": 70,
+            "tp": 37,
+            "fp": 10,
+            "fn": 43,
+            "negative": 21,
+            "alarm": 0,
+            "matched75": 9,
+            "tall": 40,
+            "tall_tp": 17,
+            "large": 8,
+            "large_tp": 3,
+            "precision": 0.7872340425531915,
+            "recall": 0.4625,
+            "f1": 0.5826771653543307
+          },
+          "v6": {
+            "frames": 70,
+            "tp": 34,
+            "fp": 15,
+            "fn": 46,
+            "negative": 21,
+            "alarm": 1,
+            "matched75": 11,
+            "tall": 40,
+            "tall_tp": 14,
+            "large": 8,
+            "large_tp": 2,
+            "precision": 0.6938775510204082,
+            "recall": 0.425,
+            "f1": 0.5271317829457365
+          },
+          "v7": {
+            "frames": 70,
+            "tp": 38,
+            "fp": 12,
+            "fn": 42,
+            "negative": 21,
+            "alarm": 1,
+            "matched75": 12,
+            "tall": 40,
+            "tall_tp": 17,
+            "large": 8,
+            "large_tp": 3,
+            "precision": 0.76,
+            "recall": 0.475,
+            "f1": 0.5846153846153846
+          },
+          "v5_spatial": {
+            "frames": 70,
+            "tp": 37,
+            "fp": 12,
+            "fn": 43,
+            "negative": 21,
+            "alarm": 1,
+            "matched75": 9,
+            "tall": 40,
+            "tall_tp": 16,
+            "large": 8,
+            "large_tp": 3,
+            "precision": 0.7551020408163265,
+            "recall": 0.4625,
+            "f1": 0.5736434108527132
+          },
+          "v6_spatial": {
+            "frames": 70,
+            "tp": 35,
+            "fp": 15,
+            "fn": 45,
+            "negative": 21,
+            "alarm": 1,
+            "matched75": 10,
+            "tall": 40,
+            "tall_tp": 14,
+            "large": 8,
+            "large_tp": 3,
+            "precision": 0.7,
+            "recall": 0.4375,
+            "f1": 0.5384615384615384
+          },
+          "v7_spatial": {
+            "frames": 70,
+            "tp": 37,
+            "fp": 14,
+            "fn": 43,
+            "negative": 21,
+            "alarm": 2,
+            "matched75": 11,
+            "tall": 40,
+            "tall_tp": 16,
+            "large": 8,
+            "large_tp": 3,
+            "precision": 0.7254901960784313,
+            "recall": 0.4625,
+            "f1": 0.5648854961832062
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 1,
+            "lost": 4
+          },
+          "v7": {
+            "recovered": 1,
+            "lost": 0
+          },
+          "v5_spatial": {
+            "recovered": 1,
+            "lost": 1
+          },
+          "v6_spatial": {
+            "recovered": 1,
+            "lost": 3
+          },
+          "v7_spatial": {
+            "recovered": 1,
+            "lost": 1
+          }
+        }
+      },
+      "bare-base-v5": {
+        "models": {
+          "v5": {
+            "frames": 46,
+            "tp": 0,
+            "fp": 25,
+            "fn": 21,
+            "negative": 25,
+            "alarm": 8,
+            "matched75": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "v6": {
+            "frames": 46,
+            "tp": 5,
+            "fp": 23,
+            "fn": 16,
+            "negative": 25,
+            "alarm": 6,
+            "matched75": 1,
+            "precision": 0.17857142857142858,
+            "recall": 0.23809523809523808,
+            "f1": 0.20408163265306123
+          },
+          "v7": {
+            "frames": 46,
+            "tp": 7,
+            "fp": 22,
+            "fn": 14,
+            "negative": 25,
+            "alarm": 4,
+            "matched75": 5,
+            "precision": 0.2413793103448276,
+            "recall": 0.3333333333333333,
+            "f1": 0.28
+          },
+          "v5_spatial": {
+            "frames": 46,
+            "tp": 0,
+            "fp": 32,
+            "fn": 21,
+            "negative": 25,
+            "alarm": 11,
+            "matched75": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "v6_spatial": {
+            "frames": 46,
+            "tp": 4,
+            "fp": 24,
+            "fn": 17,
+            "negative": 25,
+            "alarm": 8,
+            "matched75": 0,
+            "precision": 0.14285714285714285,
+            "recall": 0.19047619047619047,
+            "f1": 0.16326530612244897
+          },
+          "v7_spatial": {
+            "frames": 46,
+            "tp": 4,
+            "fp": 28,
+            "fn": 17,
+            "negative": 25,
+            "alarm": 8,
+            "matched75": 2,
+            "precision": 0.125,
+            "recall": 0.19047619047619047,
+            "f1": 0.1509433962264151
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 5,
+            "lost": 0
+          },
+          "v7": {
+            "recovered": 7,
+            "lost": 0
+          },
+          "v5_spatial": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v6_spatial": {
+            "recovered": 4,
+            "lost": 0
+          },
+          "v7_spatial": {
+            "recovered": 4,
+            "lost": 0
+          }
+        }
+      },
+      "practice-mixed-v5": {
+        "models": {
+          "v5": {
+            "frames": 39,
+            "tp": 9,
+            "fp": 9,
+            "fn": 13,
+            "negative": 17,
+            "alarm": 2,
+            "matched75": 2,
+            "large": 5,
+            "large_tp": 0,
+            "tall": 2,
+            "tall_tp": 0,
+            "precision": 0.5,
+            "recall": 0.4090909090909091,
+            "f1": 0.45
+          },
+          "v6": {
+            "frames": 39,
+            "tp": 12,
+            "fp": 8,
+            "fn": 10,
+            "negative": 17,
+            "alarm": 1,
+            "matched75": 2,
+            "large": 5,
+            "large_tp": 1,
+            "tall": 2,
+            "tall_tp": 0,
+            "precision": 0.6,
+            "recall": 0.5454545454545454,
+            "f1": 0.5714285714285714
+          },
+          "v7": {
+            "frames": 39,
+            "tp": 12,
+            "fp": 13,
+            "fn": 10,
+            "negative": 17,
+            "alarm": 2,
+            "matched75": 2,
+            "large": 5,
+            "large_tp": 1,
+            "tall": 2,
+            "tall_tp": 0,
+            "precision": 0.48,
+            "recall": 0.5454545454545454,
+            "f1": 0.5106382978723404
+          },
+          "v5_spatial": {
+            "frames": 39,
+            "tp": 9,
+            "fp": 12,
+            "fn": 13,
+            "negative": 17,
+            "alarm": 3,
+            "matched75": 2,
+            "large": 5,
+            "large_tp": 0,
+            "tall": 2,
+            "tall_tp": 0,
+            "precision": 0.42857142857142855,
+            "recall": 0.4090909090909091,
+            "f1": 0.4186046511627907
+          },
+          "v6_spatial": {
+            "frames": 39,
+            "tp": 12,
+            "fp": 9,
+            "fn": 10,
+            "negative": 17,
+            "alarm": 1,
+            "matched75": 2,
+            "large": 5,
+            "large_tp": 1,
+            "tall": 2,
+            "tall_tp": 0,
+            "precision": 0.5714285714285714,
+            "recall": 0.5454545454545454,
+            "f1": 0.5581395348837209
+          },
+          "v7_spatial": {
+            "frames": 39,
+            "tp": 12,
+            "fp": 16,
+            "fn": 10,
+            "negative": 17,
+            "alarm": 3,
+            "matched75": 2,
+            "large": 5,
+            "large_tp": 1,
+            "tall": 2,
+            "tall_tp": 0,
+            "precision": 0.42857142857142855,
+            "recall": 0.5454545454545454,
+            "f1": 0.48
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 4,
+            "lost": 1
+          },
+          "v7": {
+            "recovered": 4,
+            "lost": 1
+          },
+          "v5_spatial": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v6_spatial": {
+            "recovered": 4,
+            "lost": 1
+          },
+          "v7_spatial": {
+            "recovered": 4,
+            "lost": 1
+          }
+        }
+      },
+      "broadcast": {
+        "models": {
+          "v5": {
+            "frames": 150,
+            "tp": 486,
+            "fp": 125,
+            "fn": 112,
+            "negative": 0,
+            "alarm": 0,
+            "matched75": 394,
+            "tall": 58,
+            "tall_tp": 33,
+            "precision": 0.795417348608838,
+            "recall": 0.8127090301003345,
+            "f1": 0.8039702233250621
+          },
+          "v6": {
+            "frames": 150,
+            "tp": 490,
+            "fp": 133,
+            "fn": 108,
+            "negative": 0,
+            "alarm": 0,
+            "matched75": 397,
+            "tall": 58,
+            "tall_tp": 34,
+            "precision": 0.7865168539325843,
+            "recall": 0.8193979933110368,
+            "f1": 0.8026208026208026
+          },
+          "v7": {
+            "frames": 150,
+            "tp": 486,
+            "fp": 130,
+            "fn": 112,
+            "negative": 0,
+            "alarm": 0,
+            "matched75": 397,
+            "tall": 58,
+            "tall_tp": 34,
+            "precision": 0.788961038961039,
+            "recall": 0.8127090301003345,
+            "f1": 0.800658978583196
+          },
+          "v5_spatial": {
+            "frames": 150,
+            "tp": 488,
+            "fp": 134,
+            "fn": 110,
+            "negative": 0,
+            "alarm": 0,
+            "matched75": 392,
+            "tall": 58,
+            "tall_tp": 34,
+            "precision": 0.7845659163987139,
+            "recall": 0.8160535117056856,
+            "f1": 0.8
+          },
+          "v6_spatial": {
+            "frames": 150,
+            "tp": 492,
+            "fp": 139,
+            "fn": 106,
+            "negative": 0,
+            "alarm": 0,
+            "matched75": 396,
+            "tall": 58,
+            "tall_tp": 34,
+            "precision": 0.7797147385103012,
+            "recall": 0.822742474916388,
+            "f1": 0.8006509357200976
+          },
+          "v7_spatial": {
+            "frames": 150,
+            "tp": 489,
+            "fp": 140,
+            "fn": 109,
+            "negative": 0,
+            "alarm": 0,
+            "matched75": 394,
+            "tall": 58,
+            "tall_tp": 34,
+            "precision": 0.7774244833068362,
+            "recall": 0.8177257525083612,
+            "f1": 0.7970660146699267
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 4,
+            "lost": 0
+          },
+          "v7": {
+            "recovered": 2,
+            "lost": 2
+          },
+          "v5_spatial": {
+            "recovered": 3,
+            "lost": 1
+          },
+          "v6_spatial": {
+            "recovered": 6,
+            "lost": 0
+          },
+          "v7_spatial": {
+            "recovered": 4,
+            "lost": 1
+          }
+        }
+      },
+      "color_practice": {
+        "models": {
+          "v5": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "negative": 37,
+            "alarm": 8,
+            "tall": 416,
+            "tall_tp": 231,
+            "matched75": 4236,
+            "large": 244,
+            "large_tp": 239,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904,
+            "f1": 0.8806091922763122
+          },
+          "v6": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "negative": 37,
+            "alarm": 8,
+            "tall": 416,
+            "tall_tp": 231,
+            "matched75": 4236,
+            "large": 244,
+            "large_tp": 239,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904,
+            "f1": 0.8806091922763122
+          },
+          "v7": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "negative": 37,
+            "alarm": 8,
+            "tall": 416,
+            "tall_tp": 231,
+            "matched75": 4236,
+            "large": 244,
+            "large_tp": 239,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904,
+            "f1": 0.8806091922763122
+          },
+          "v5_spatial": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "negative": 37,
+            "alarm": 8,
+            "tall": 416,
+            "tall_tp": 231,
+            "matched75": 4236,
+            "large": 244,
+            "large_tp": 239,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904,
+            "f1": 0.8806091922763122
+          },
+          "v6_spatial": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "negative": 37,
+            "alarm": 8,
+            "tall": 416,
+            "tall_tp": 231,
+            "matched75": 4236,
+            "large": 244,
+            "large_tp": 239,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904,
+            "f1": 0.8806091922763122
+          },
+          "v7_spatial": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "negative": 37,
+            "alarm": 8,
+            "tall": 416,
+            "tall_tp": 231,
+            "matched75": 4236,
+            "large": 244,
+            "large_tp": 239,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904,
+            "f1": 0.8806091922763122
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v7": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v5_spatial": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v6_spatial": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v7_spatial": {
+            "recovered": 0,
+            "lost": 0
+          }
+        }
+      }
+    },
+    "spatial_opencv": {
+      "individual": 1913,
+      "grouped": 1913,
+      "model": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc"
+    },
+    "standard_stress": {
+      "sha256": {
+        "v5": "440bf66f6c6a0ed2c8b12a66227d95bd157559882ce9b3a8fcdfdee9bf29f9db",
+        "v6": "bc8721bfeef6dc71dc787ac2e2cf5153ab03e92ccf0406294552c8cc7818c4b1",
+        "v7": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc"
+      },
+      "identical_raw_and_fuel": 2028,
+      "trials": {
+        "brightness_60pct": {
+          "expanded": {
+            "models": {
+              "v5": {
+                "frames": 521,
+                "tp": 218,
+                "fp": 90,
+                "fn": 284,
+                "negative": 186,
+                "alarm": 6,
+                "tall": 156,
+                "tall_tp": 55,
+                "matched75": 120,
+                "large": 44,
+                "large_tp": 12,
+                "precision": 0.7077922077922078,
+                "recall": 0.4342629482071713,
+                "f1": 0.5382716049382716
+              },
+              "v6": {
+                "frames": 521,
+                "tp": 221,
+                "fp": 94,
+                "fn": 281,
+                "negative": 186,
+                "alarm": 5,
+                "tall": 156,
+                "tall_tp": 54,
+                "matched75": 124,
+                "large": 44,
+                "large_tp": 16,
+                "precision": 0.7015873015873015,
+                "recall": 0.4402390438247012,
+                "f1": 0.5410036719706243
+              },
+              "v7": {
+                "frames": 521,
+                "tp": 229,
+                "fp": 98,
+                "fn": 273,
+                "negative": 186,
+                "alarm": 6,
+                "tall": 156,
+                "tall_tp": 56,
+                "matched75": 125,
+                "large": 44,
+                "large_tp": 18,
+                "precision": 0.7003058103975535,
+                "recall": 0.45617529880478086,
+                "f1": 0.5524728588661038
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 7,
+                "lost": 4
+              },
+              "v7": {
+                "recovered": 15,
+                "lost": 4
+              }
+            }
+          },
+          "panorama": {
+            "models": {
+              "v5": {
+                "frames": 70,
+                "tp": 36,
+                "fp": 14,
+                "fn": 44,
+                "negative": 21,
+                "alarm": 2,
+                "matched75": 10,
+                "tall": 40,
+                "tall_tp": 15,
+                "large": 8,
+                "large_tp": 3,
+                "precision": 0.72,
+                "recall": 0.45,
+                "f1": 0.5538461538461539
+              },
+              "v6": {
+                "frames": 70,
+                "tp": 33,
+                "fp": 18,
+                "fn": 47,
+                "negative": 21,
+                "alarm": 1,
+                "matched75": 11,
+                "tall": 40,
+                "tall_tp": 12,
+                "large": 8,
+                "large_tp": 2,
+                "precision": 0.6470588235294118,
+                "recall": 0.4125,
+                "f1": 0.5038167938931297
+              },
+              "v7": {
+                "frames": 70,
+                "tp": 37,
+                "fp": 18,
+                "fn": 43,
+                "negative": 21,
+                "alarm": 1,
+                "matched75": 13,
+                "tall": 40,
+                "tall_tp": 15,
+                "large": 8,
+                "large_tp": 3,
+                "precision": 0.6727272727272727,
+                "recall": 0.4625,
+                "f1": 0.5481481481481482
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 0,
+                "lost": 3
+              },
+              "v7": {
+                "recovered": 1,
+                "lost": 0
+              }
+            }
+          },
+          "bare-base-v5": {
+            "models": {
+              "v5": {
+                "frames": 46,
+                "tp": 1,
+                "fp": 29,
+                "fn": 20,
+                "negative": 25,
+                "alarm": 8,
+                "matched75": 0,
+                "precision": 0.03333333333333333,
+                "recall": 0.047619047619047616,
+                "f1": 0.0392156862745098
+              },
+              "v6": {
+                "frames": 46,
+                "tp": 5,
+                "fp": 25,
+                "fn": 16,
+                "negative": 25,
+                "alarm": 6,
+                "matched75": 1,
+                "precision": 0.16666666666666666,
+                "recall": 0.23809523809523808,
+                "f1": 0.19607843137254902
+              },
+              "v7": {
+                "frames": 46,
+                "tp": 6,
+                "fp": 23,
+                "fn": 15,
+                "negative": 25,
+                "alarm": 3,
+                "matched75": 3,
+                "precision": 0.20689655172413793,
+                "recall": 0.2857142857142857,
+                "f1": 0.24
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 4,
+                "lost": 0
+              },
+              "v7": {
+                "recovered": 5,
+                "lost": 0
+              }
+            }
+          },
+          "practice-mixed-v5": {
+            "models": {
+              "v5": {
+                "frames": 39,
+                "tp": 7,
+                "fp": 14,
+                "fn": 15,
+                "negative": 17,
+                "alarm": 4,
+                "matched75": 0,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.3333333333333333,
+                "recall": 0.3181818181818182,
+                "f1": 0.32558139534883723
+              },
+              "v6": {
+                "frames": 39,
+                "tp": 9,
+                "fp": 13,
+                "fn": 13,
+                "negative": 17,
+                "alarm": 3,
+                "matched75": 2,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.4090909090909091,
+                "recall": 0.4090909090909091,
+                "f1": 0.4090909090909091
+              },
+              "v7": {
+                "frames": 39,
+                "tp": 9,
+                "fp": 18,
+                "fn": 13,
+                "negative": 17,
+                "alarm": 5,
+                "matched75": 2,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.3333333333333333,
+                "recall": 0.4090909090909091,
+                "f1": 0.3673469387755102
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 2,
+                "lost": 0
+              },
+              "v7": {
+                "recovered": 2,
+                "lost": 0
+              }
+            }
+          }
+        },
+        "horizontal_3px": {
+          "expanded": {
+            "models": {
+              "v5": {
+                "frames": 521,
+                "tp": 178,
+                "fp": 59,
+                "fn": 324,
+                "negative": 186,
+                "alarm": 5,
+                "tall": 156,
+                "tall_tp": 46,
+                "matched75": 95,
+                "large": 44,
+                "large_tp": 10,
+                "precision": 0.7510548523206751,
+                "recall": 0.3545816733067729,
+                "f1": 0.4817320703653586
+              },
+              "v6": {
+                "frames": 521,
+                "tp": 188,
+                "fp": 59,
+                "fn": 314,
+                "negative": 186,
+                "alarm": 5,
+                "tall": 156,
+                "tall_tp": 48,
+                "matched75": 101,
+                "large": 44,
+                "large_tp": 14,
+                "precision": 0.7611336032388664,
+                "recall": 0.3745019920318725,
+                "f1": 0.5020026702269693
+              },
+              "v7": {
+                "frames": 521,
+                "tp": 190,
+                "fp": 71,
+                "fn": 312,
+                "negative": 186,
+                "alarm": 7,
+                "tall": 156,
+                "tall_tp": 47,
+                "matched75": 105,
+                "large": 44,
+                "large_tp": 14,
+                "precision": 0.7279693486590039,
+                "recall": 0.3784860557768924,
+                "f1": 0.4980340760157274
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 15,
+                "lost": 5
+              },
+              "v7": {
+                "recovered": 15,
+                "lost": 3
+              }
+            }
+          },
+          "panorama": {
+            "models": {
+              "v5": {
+                "frames": 70,
+                "tp": 32,
+                "fp": 8,
+                "fn": 48,
+                "negative": 21,
+                "alarm": 0,
+                "matched75": 10,
+                "tall": 40,
+                "tall_tp": 15,
+                "large": 8,
+                "large_tp": 3,
+                "precision": 0.8,
+                "recall": 0.4,
+                "f1": 0.5333333333333333
+              },
+              "v6": {
+                "frames": 70,
+                "tp": 29,
+                "fp": 9,
+                "fn": 51,
+                "negative": 21,
+                "alarm": 0,
+                "matched75": 12,
+                "tall": 40,
+                "tall_tp": 13,
+                "large": 8,
+                "large_tp": 2,
+                "precision": 0.7631578947368421,
+                "recall": 0.3625,
+                "f1": 0.4915254237288136
+              },
+              "v7": {
+                "frames": 70,
+                "tp": 34,
+                "fp": 9,
+                "fn": 46,
+                "negative": 21,
+                "alarm": 1,
+                "matched75": 13,
+                "tall": 40,
+                "tall_tp": 16,
+                "large": 8,
+                "large_tp": 3,
+                "precision": 0.7906976744186046,
+                "recall": 0.425,
+                "f1": 0.5528455284552846
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 0,
+                "lost": 3
+              },
+              "v7": {
+                "recovered": 2,
+                "lost": 0
+              }
+            }
+          },
+          "bare-base-v5": {
+            "models": {
+              "v5": {
+                "frames": 46,
+                "tp": 1,
+                "fp": 19,
+                "fn": 20,
+                "negative": 25,
+                "alarm": 9,
+                "matched75": 0,
+                "precision": 0.05,
+                "recall": 0.047619047619047616,
+                "f1": 0.04878048780487805
+              },
+              "v6": {
+                "frames": 46,
+                "tp": 6,
+                "fp": 15,
+                "fn": 15,
+                "negative": 25,
+                "alarm": 6,
+                "matched75": 4,
+                "precision": 0.2857142857142857,
+                "recall": 0.2857142857142857,
+                "f1": 0.2857142857142857
+              },
+              "v7": {
+                "frames": 46,
+                "tp": 8,
+                "fp": 19,
+                "fn": 13,
+                "negative": 25,
+                "alarm": 5,
+                "matched75": 5,
+                "precision": 0.2962962962962963,
+                "recall": 0.38095238095238093,
+                "f1": 0.3333333333333333
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 5,
+                "lost": 0
+              },
+              "v7": {
+                "recovered": 7,
+                "lost": 0
+              }
+            }
+          },
+          "practice-mixed-v5": {
+            "models": {
+              "v5": {
+                "frames": 39,
+                "tp": 7,
+                "fp": 8,
+                "fn": 15,
+                "negative": 17,
+                "alarm": 2,
+                "matched75": 1,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.4666666666666667,
+                "recall": 0.3181818181818182,
+                "f1": 0.3783783783783784
+              },
+              "v6": {
+                "frames": 39,
+                "tp": 10,
+                "fp": 9,
+                "fn": 12,
+                "negative": 17,
+                "alarm": 0,
+                "matched75": 3,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.5263157894736842,
+                "recall": 0.45454545454545453,
+                "f1": 0.4878048780487805
+              },
+              "v7": {
+                "frames": 39,
+                "tp": 11,
+                "fp": 10,
+                "fn": 11,
+                "negative": 17,
+                "alarm": 1,
+                "matched75": 3,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.5238095238095238,
+                "recall": 0.5,
+                "f1": 0.5116279069767442
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 3,
+                "lost": 0
+              },
+              "v7": {
+                "recovered": 4,
+                "lost": 0
+              }
+            }
+          }
+        },
+        "horizontal_7px": {
+          "expanded": {
+            "models": {
+              "v5": {
+                "frames": 521,
+                "tp": 80,
+                "fp": 24,
+                "fn": 422,
+                "negative": 186,
+                "alarm": 2,
+                "tall": 156,
+                "tall_tp": 20,
+                "matched75": 39,
+                "large": 44,
+                "large_tp": 6,
+                "precision": 0.7692307692307693,
+                "recall": 0.1593625498007968,
+                "f1": 0.264026402640264
+              },
+              "v6": {
+                "frames": 521,
+                "tp": 80,
+                "fp": 25,
+                "fn": 422,
+                "negative": 186,
+                "alarm": 3,
+                "tall": 156,
+                "tall_tp": 21,
+                "matched75": 41,
+                "large": 44,
+                "large_tp": 7,
+                "precision": 0.7619047619047619,
+                "recall": 0.1593625498007968,
+                "f1": 0.26359143327841844
+              },
+              "v7": {
+                "frames": 521,
+                "tp": 93,
+                "fp": 43,
+                "fn": 409,
+                "negative": 186,
+                "alarm": 7,
+                "tall": 156,
+                "tall_tp": 24,
+                "matched75": 47,
+                "large": 44,
+                "large_tp": 7,
+                "precision": 0.6838235294117647,
+                "recall": 0.1852589641434263,
+                "f1": 0.29153605015673983
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 5,
+                "lost": 5
+              },
+              "v7": {
+                "recovered": 16,
+                "lost": 3
+              }
+            }
+          },
+          "panorama": {
+            "models": {
+              "v5": {
+                "frames": 70,
+                "tp": 18,
+                "fp": 5,
+                "fn": 62,
+                "negative": 21,
+                "alarm": 1,
+                "matched75": 9,
+                "tall": 40,
+                "tall_tp": 7,
+                "large": 8,
+                "large_tp": 3,
+                "precision": 0.782608695652174,
+                "recall": 0.225,
+                "f1": 0.34951456310679613
+              },
+              "v6": {
+                "frames": 70,
+                "tp": 15,
+                "fp": 7,
+                "fn": 65,
+                "negative": 21,
+                "alarm": 1,
+                "matched75": 7,
+                "tall": 40,
+                "tall_tp": 6,
+                "large": 8,
+                "large_tp": 2,
+                "precision": 0.6818181818181818,
+                "recall": 0.1875,
+                "f1": 0.29411764705882354
+              },
+              "v7": {
+                "frames": 70,
+                "tp": 18,
+                "fp": 8,
+                "fn": 62,
+                "negative": 21,
+                "alarm": 3,
+                "matched75": 8,
+                "tall": 40,
+                "tall_tp": 7,
+                "large": 8,
+                "large_tp": 2,
+                "precision": 0.6923076923076923,
+                "recall": 0.225,
+                "f1": 0.33962264150943394
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 0,
+                "lost": 3
+              },
+              "v7": {
+                "recovered": 2,
+                "lost": 2
+              }
+            }
+          },
+          "bare-base-v5": {
+            "models": {
+              "v5": {
+                "frames": 46,
+                "tp": 2,
+                "fp": 13,
+                "fn": 19,
+                "negative": 25,
+                "alarm": 7,
+                "matched75": 0,
+                "precision": 0.13333333333333333,
+                "recall": 0.09523809523809523,
+                "f1": 0.1111111111111111
+              },
+              "v6": {
+                "frames": 46,
+                "tp": 10,
+                "fp": 8,
+                "fn": 11,
+                "negative": 25,
+                "alarm": 6,
+                "matched75": 3,
+                "precision": 0.5555555555555556,
+                "recall": 0.47619047619047616,
+                "f1": 0.5128205128205128
+              },
+              "v7": {
+                "frames": 46,
+                "tp": 11,
+                "fp": 9,
+                "fn": 10,
+                "negative": 25,
+                "alarm": 4,
+                "matched75": 4,
+                "precision": 0.55,
+                "recall": 0.5238095238095238,
+                "f1": 0.5365853658536586
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 8,
+                "lost": 0
+              },
+              "v7": {
+                "recovered": 9,
+                "lost": 0
+              }
+            }
+          },
+          "practice-mixed-v5": {
+            "models": {
+              "v5": {
+                "frames": 39,
+                "tp": 5,
+                "fp": 7,
+                "fn": 17,
+                "negative": 17,
+                "alarm": 0,
+                "matched75": 0,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.4166666666666667,
+                "recall": 0.22727272727272727,
+                "f1": 0.29411764705882354
+              },
+              "v6": {
+                "frames": 39,
+                "tp": 6,
+                "fp": 10,
+                "fn": 16,
+                "negative": 17,
+                "alarm": 0,
+                "matched75": 0,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.375,
+                "recall": 0.2727272727272727,
+                "f1": 0.3157894736842105
+              },
+              "v7": {
+                "frames": 39,
+                "tp": 6,
+                "fp": 17,
+                "fn": 16,
+                "negative": 17,
+                "alarm": 1,
+                "matched75": 0,
+                "large": 5,
+                "large_tp": 0,
+                "tall": 2,
+                "tall_tp": 0,
+                "precision": 0.2608695652173913,
+                "recall": 0.2727272727272727,
+                "f1": 0.26666666666666666
+              }
+            },
+            "change": {
+              "v6": {
+                "recovered": 1,
+                "lost": 0
+              },
+              "v7": {
+                "recovered": 1,
+                "lost": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "snapshots": {
+    "models": {
+      "v5": {
+        "frames": 8,
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "negative": 1,
+        "alarm": 0,
+        "large": 1,
+        "large_tp": 0,
+        "matched75": 0,
+        "tall": 2,
+        "tall_tp": 1,
+        "precision": 0.5,
+        "recall": 0.14285714285714285,
+        "f1": 0.2222222222222222
+      },
+      "v6": {
+        "frames": 8,
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "negative": 1,
+        "alarm": 0,
+        "large": 1,
+        "large_tp": 0,
+        "matched75": 0,
+        "tall": 2,
+        "tall_tp": 1,
+        "precision": 0.5,
+        "recall": 0.14285714285714285,
+        "f1": 0.2222222222222222
+      },
+      "v7": {
+        "frames": 8,
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "negative": 1,
+        "alarm": 0,
+        "large": 1,
+        "large_tp": 0,
+        "matched75": 0,
+        "tall": 2,
+        "tall_tp": 1,
+        "precision": 0.5,
+        "recall": 0.14285714285714285,
+        "f1": 0.2222222222222222
+      },
+      "v5_spatial": {
+        "frames": 8,
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "negative": 1,
+        "alarm": 0,
+        "large": 1,
+        "large_tp": 0,
+        "matched75": 0,
+        "tall": 2,
+        "tall_tp": 1,
+        "precision": 0.5,
+        "recall": 0.14285714285714285,
+        "f1": 0.2222222222222222
+      },
+      "v6_spatial": {
+        "frames": 8,
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "negative": 1,
+        "alarm": 0,
+        "large": 1,
+        "large_tp": 0,
+        "matched75": 0,
+        "tall": 2,
+        "tall_tp": 1,
+        "precision": 0.5,
+        "recall": 0.14285714285714285,
+        "f1": 0.2222222222222222
+      },
+      "v7_spatial": {
+        "frames": 8,
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "negative": 1,
+        "alarm": 0,
+        "large": 1,
+        "large_tp": 0,
+        "matched75": 0,
+        "tall": 2,
+        "tall_tp": 1,
+        "precision": 0.5,
+        "recall": 0.14285714285714285,
+        "f1": 0.2222222222222222
+      }
+    },
+    "change": {
+      "v6": {
+        "recovered": 0,
+        "lost": 0
+      },
+      "v7": {
+        "recovered": 0,
+        "lost": 0
+      },
+      "v5_spatial": {
+        "recovered": 0,
+        "lost": 0
+      },
+      "v6_spatial": {
+        "recovered": 0,
+        "lost": 0
+      },
+      "v7_spatial": {
+        "recovered": 0,
+        "lost": 0
+      }
+    }
+  },
+  "motion_development": {
+    "frames": 470,
+    "reference": "c4c302448e6b49836d774b45bb19b8e25e1100e7fd2bb6ed50b7a6d8691cabbf",
+    "panels": {
+      "new": {
+        "models": {
+          "v5": {
+            "frames": 99,
+            "tp": 68,
+            "fp": 23,
+            "fn": 28,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 17,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.7472527472527473,
+            "recall": 0.7083333333333334,
+            "f1": 0.7272727272727273
+          },
+          "v6": {
+            "frames": 99,
+            "tp": 67,
+            "fp": 30,
+            "fn": 29,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 18,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.6907216494845361,
+            "recall": 0.6979166666666666,
+            "f1": 0.694300518134715
+          },
+          "v7": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 35,
+            "fn": 30,
+            "negative": 27,
+            "alarm": 2,
+            "matched75": 18,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.6534653465346535,
+            "recall": 0.6875,
+            "f1": 0.6700507614213198
+          },
+          "v5_spatial": {
+            "frames": 99,
+            "tp": 67,
+            "fp": 17,
+            "fn": 29,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 16,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.7976190476190477,
+            "recall": 0.6979166666666666,
+            "f1": 0.7444444444444445
+          },
+          "v6_spatial": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 22,
+            "fn": 30,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 17,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.75,
+            "recall": 0.6875,
+            "f1": 0.717391304347826
+          },
+          "v7_spatial": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 30,
+            "fn": 30,
+            "negative": 27,
+            "alarm": 3,
+            "matched75": 17,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.6875,
+            "recall": 0.6875,
+            "f1": 0.6875
+          },
+          "v5_tracks": {
+            "frames": 99,
+            "tp": 67,
+            "fp": 15,
+            "fn": 29,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 16,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.8170731707317073,
+            "recall": 0.6979166666666666,
+            "f1": 0.7528089887640449
+          },
+          "v6_tracks": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 20,
+            "fn": 30,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 17,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.7674418604651163,
+            "recall": 0.6875,
+            "f1": 0.7252747252747253
+          },
+          "v7_tracks": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 23,
+            "fn": 30,
+            "negative": 27,
+            "alarm": 1,
+            "matched75": 17,
+            "tall": 15,
+            "tall_tp": 12,
+            "precision": 0.7415730337078652,
+            "recall": 0.6875,
+            "f1": 0.7135135135135136
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 1,
+            "lost": 2
+          },
+          "v7": {
+            "recovered": 0,
+            "lost": 2
+          },
+          "v5_spatial": {
+            "recovered": 0,
+            "lost": 1
+          },
+          "v6_spatial": {
+            "recovered": 1,
+            "lost": 3
+          },
+          "v7_spatial": {
+            "recovered": 0,
+            "lost": 2
+          },
+          "v5_tracks": {
+            "recovered": 0,
+            "lost": 1
+          },
+          "v6_tracks": {
+            "recovered": 1,
+            "lost": 3
+          },
+          "v7_tracks": {
+            "recovered": 0,
+            "lost": 2
+          }
+        }
+      },
+      "old": {
+        "models": {
+          "v5": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 6,
+            "fn": 6,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 13,
+            "precision": 0.8064516129032258,
+            "recall": 0.8064516129032258,
+            "f1": 0.8064516129032258
+          },
+          "v6": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 7,
+            "fn": 6,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 14,
+            "precision": 0.78125,
+            "recall": 0.8064516129032258,
+            "f1": 0.7936507936507936
+          },
+          "v7": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 10,
+            "fn": 6,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 15,
+            "precision": 0.7142857142857143,
+            "recall": 0.8064516129032258,
+            "f1": 0.7575757575757576
+          },
+          "v5_spatial": {
+            "frames": 38,
+            "tp": 26,
+            "fp": 4,
+            "fn": 5,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 12,
+            "precision": 0.8666666666666667,
+            "recall": 0.8387096774193549,
+            "f1": 0.8524590163934426
+          },
+          "v6_spatial": {
+            "frames": 38,
+            "tp": 24,
+            "fp": 7,
+            "fn": 7,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 13,
+            "precision": 0.7741935483870968,
+            "recall": 0.7741935483870968,
+            "f1": 0.7741935483870968
+          },
+          "v7_spatial": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 11,
+            "fn": 6,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 14,
+            "precision": 0.6944444444444444,
+            "recall": 0.8064516129032258,
+            "f1": 0.746268656716418
+          },
+          "v5_tracks": {
+            "frames": 38,
+            "tp": 26,
+            "fp": 4,
+            "fn": 5,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 12,
+            "precision": 0.8666666666666667,
+            "recall": 0.8387096774193549,
+            "f1": 0.8524590163934426
+          },
+          "v6_tracks": {
+            "frames": 38,
+            "tp": 24,
+            "fp": 6,
+            "fn": 7,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 13,
+            "precision": 0.8,
+            "recall": 0.7741935483870968,
+            "f1": 0.7868852459016393
+          },
+          "v7_tracks": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 9,
+            "fn": 6,
+            "negative": 14,
+            "alarm": 0,
+            "tall": 2,
+            "tall_tp": 1,
+            "matched75": 14,
+            "precision": 0.7352941176470589,
+            "recall": 0.8064516129032258,
+            "f1": 0.7692307692307693
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 1,
+            "lost": 1
+          },
+          "v7": {
+            "recovered": 1,
+            "lost": 1
+          },
+          "v5_spatial": {
+            "recovered": 2,
+            "lost": 1
+          },
+          "v6_spatial": {
+            "recovered": 1,
+            "lost": 2
+          },
+          "v7_spatial": {
+            "recovered": 2,
+            "lost": 2
+          },
+          "v5_tracks": {
+            "recovered": 2,
+            "lost": 1
+          },
+          "v6_tracks": {
+            "recovered": 1,
+            "lost": 2
+          },
+          "v7_tracks": {
+            "recovered": 2,
+            "lost": 2
+          }
+        }
+      }
+    },
+    "opencv": {
+      "individual": 470,
+      "grouped": 470,
+      "model": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc"
+    },
+    "tracker_ms_p50_p95": {
+      "v5": [
+        0.12824946315959096,
+        0.25121236685663456
+      ],
+      "v6": [
+        0.12891646474599838,
+        0.25445814244449133
+      ],
+      "v7": [
+        0.13445847434923053,
+        0.24838912067934862
+      ]
+    },
+    "development_trials": {
+      "initial": {
+        "frames": 99,
+        "tp": 68,
+        "fp": 43,
+        "fn": 28,
+        "negative": 27,
+        "alarm": 2,
+        "matched75": 18,
+        "tall": 15,
+        "tall_tp": 12,
+        "precision": 0.6126126126126126,
+        "recall": 0.7083333333333334,
+        "f1": 0.6570048309178744
+      },
+      "fusion_only_with_loose_history": {
+        "frames": 99,
+        "tp": 66,
+        "fp": 32,
+        "fn": 30,
+        "negative": 27,
+        "alarm": 3,
+        "matched75": 17,
+        "tall": 15,
+        "tall_tp": 12,
+        "precision": 0.673469387755102,
+        "recall": 0.6875,
+        "f1": 0.6804123711340206
+      }
+    }
+  },
+  "motion_confirmation": {
+    "frames": 238,
+    "reference": "2b43ad58ffdda78e7150d10f85b003c6cbda8ac60e6454e5e886ca37986fa439",
+    "panels": {
+      "new": {
+        "models": {
+          "v5": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 10,
+            "fn": 22,
+            "negative": 78,
+            "alarm": 2,
+            "matched75": 22,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7222222222222222,
+            "recall": 0.5416666666666666,
+            "f1": 0.6190476190476191
+          },
+          "v6": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 10,
+            "fn": 21,
+            "negative": 78,
+            "alarm": 2,
+            "matched75": 22,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7297297297297297,
+            "recall": 0.5625,
+            "f1": 0.6352941176470588
+          },
+          "v7": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 9,
+            "fn": 22,
+            "negative": 78,
+            "alarm": 1,
+            "matched75": 20,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7428571428571429,
+            "recall": 0.5416666666666666,
+            "f1": 0.6265060240963856
+          },
+          "v5_spatial": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 9,
+            "fn": 22,
+            "negative": 78,
+            "alarm": 3,
+            "matched75": 22,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7428571428571429,
+            "recall": 0.5416666666666666,
+            "f1": 0.6265060240963856
+          },
+          "v6_spatial": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 9,
+            "fn": 21,
+            "negative": 78,
+            "alarm": 4,
+            "matched75": 24,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.75,
+            "recall": 0.5625,
+            "f1": 0.6428571428571429
+          },
+          "v7_spatial": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 8,
+            "fn": 21,
+            "negative": 78,
+            "alarm": 3,
+            "matched75": 23,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7714285714285715,
+            "recall": 0.5625,
+            "f1": 0.6506024096385542
+          },
+          "v5_tracks": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 8,
+            "fn": 22,
+            "negative": 78,
+            "alarm": 2,
+            "matched75": 22,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7647058823529411,
+            "recall": 0.5416666666666666,
+            "f1": 0.6341463414634146
+          },
+          "v6_tracks": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 7,
+            "fn": 21,
+            "negative": 78,
+            "alarm": 2,
+            "matched75": 24,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7941176470588235,
+            "recall": 0.5625,
+            "f1": 0.6585365853658537
+          },
+          "v7_tracks": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 7,
+            "fn": 21,
+            "negative": 78,
+            "alarm": 2,
+            "matched75": 23,
+            "tall": 7,
+            "tall_tp": 3,
+            "precision": 0.7941176470588235,
+            "recall": 0.5625,
+            "f1": 0.6585365853658537
+          }
+        },
+        "change": {
+          "v6": {
+            "recovered": 1,
+            "lost": 0
+          },
+          "v7": {
+            "recovered": 1,
+            "lost": 1
+          },
+          "v5_spatial": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v6_spatial": {
+            "recovered": 1,
+            "lost": 0
+          },
+          "v7_spatial": {
+            "recovered": 1,
+            "lost": 0
+          },
+          "v5_tracks": {
+            "recovered": 0,
+            "lost": 0
+          },
+          "v6_tracks": {
+            "recovered": 1,
+            "lost": 0
+          },
+          "v7_tracks": {
+            "recovered": 1,
+            "lost": 0
+          }
+        }
+      }
+    },
+    "opencv": {
+      "individual": 238,
+      "grouped": 238,
+      "model": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc"
+    },
+    "tracker_ms_p50_p95": {
+      "v5": [
+        0.030187424272298813,
+        0.2112705144099889
+      ],
+      "v6": [
+        0.03064598422497511,
+        0.26646687183529116
+      ],
+      "v7": [
+        0.03118754830211401,
+        0.26321684708818766
+      ]
+    },
+    "continuity": {
+      "v5": {
+        "links": 20,
+        "switches": 0,
+        "found_after_gap": 2,
+        "same_id_after_gap": 1
+      },
+      "v6": {
+        "links": 22,
+        "switches": 1,
+        "found_after_gap": 1,
+        "same_id_after_gap": 1
+      },
+      "v7": {
+        "links": 22,
+        "switches": 1,
+        "found_after_gap": 1,
+        "same_id_after_gap": 1
+      }
+    }
+  }
+}

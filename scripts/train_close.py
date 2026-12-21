@@ -88,7 +88,7 @@ def ramp(weights, i, vec, bias, strength):
     append("v", [[strength / 10, -strength / 10]], 1)
 
 
-def calibrate(weights, graph):
+def calibrate(weights, graph, *, wide_gain=0.6, support_gains=((0, 0.26), (2, 0.60))):
     """Use width, height and a prior logit directly from the frozen affine projections."""
     from onnx import numpy_helper
 
@@ -102,11 +102,11 @@ def calibrate(weights, graph):
     contrast = np.array([1, -2, 1, -2], np.float32)
     shape = np.zeros(sum(widths(1)), np.float32)
     shape[-32:-16] = contrast @ boxes
-    ramp(weights, 1, shape * 0.6, (contrast @ bias) * 0.6, 0.6)
+    ramp(weights, 1, shape * 0.6, (contrast @ bias) * 0.6, wide_gain)
     # On the other grids require supporting evidence from the original V2
     # robot projection. Unconditional shifts hurt precision in the first fit.
     prior = prior_weights(graph)
-    for i, gain in ((0, 0.26), (2, 0.60)):
+    for i, gain in support_gains:
         v, c = prior[i]
         support = np.zeros(sum(widths(i)), np.float32)
         support[-96:-32] = v
@@ -127,7 +127,7 @@ def learn():
     return original, learned
 
 
-def export(target, weights, stats):
+def export(target, weights, stats, *, version="V6"):
     import onnx
 
     graph = apply_head(parent(BASE), weights)
@@ -147,7 +147,7 @@ def export(target, weights, stats):
         training_sha256=digest(receipt),
         weights_format="robot_residual_v5_npz",
         fuel_guard_threshold=0.25,
-        note="Private V6 evaluation export. Shares one backbone for robot and FUEL.",
+        note=f"Private {version} evaluation export. Shares one backbone for robot and FUEL.",
     )
     path.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
     print(target, digest(path), stats["development"])

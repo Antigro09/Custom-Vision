@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1086 • Onboard replay</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#111518;--ink:#f2f5f5;--sub:#aebbc2;--line:#384248;--a:#77ddc2;--red:#ff716c;--amber:#ffcf55}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1760px;margin:auto;padding:26px 3vw}
+header,nav,.title,footer,.control,.caption,.metrics{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,.title,footer,.caption{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+h1{font-size:25px;font-weight:600;letter-spacing:-.6px;margin:0}
+small,code{color:var(--sub);font:13px ui-monospace,monospace}
+b{color:var(--a)}.badge{font-size:12px;letter-spacing:1.3px;color:var(--a)}
+nav{margin:18px 0}
+label{color:var(--sub);font-size:13px;display:flex;align-items:center;gap:8px}
+button,select{font:inherit;color:var(--ink);background:#20272d;border:1px solid #465259;border-radius:5px;padding:9px 12px;cursor:pointer}
+button:hover,select:hover{background:#303a3e}button:disabled{opacity:.5}
+#panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+article{border-radius:8px;background:#1c2227;overflow:hidden;border:1px solid var(--line)}
+.title,.caption{padding:14px 16px}.title{font-size:21px;font-weight:650}
+.title small{font:14px system-ui}
+.metrics{padding:0 16px 18px;gap:26px}
+.metrics span{font-size:24px;letter-spacing:-.6px}
+.metrics i{font-style:normal;font-size:13px;color:var(--sub);letter-spacing:0;margin-left:6px}
+.display{position:relative;margin:auto}
+img,svg{width:100%;height:100%;position:absolute;inset:0;display:block}
+svg{pointer-events:none}
+.matched{color:#4bf7af}.miss{color:var(--amber)}.extra{color:var(--red)}
+.caption{font-size:13px;color:var(--sub);gap:6px}
+.control{padding:20px 0;border-bottom:1px solid var(--line)}
+input{accent-color:var(--a);flex:1;min-width:80px;cursor:pointer}
+footer{margin-top:16px;font-size:14px;color:var(--sub)}
+.key{display:flex;gap:16px;flex-wrap:wrap}
+#note{margin:12px 0;color:var(--sub);line-height:1.5}
+#source{font-family:ui-monospace,monospace;font-size:13px}
+#play{min-width:76px}
+@media(max-width:940px){#panels{grid-template-columns:1fr}.metrics span{font-size:18px}}
+</style>
+<main>
+<header><h1><b>1086</b> &nbsp; Onboard detection replay</h1><span class="badge">DESKTOP &nbsp; / &nbsp; V5 – V7</span></header>
+<nav>
+<label>Footage <select id="set"><option value="onboard">Onboard · 521 frames</option><option value="confirm">Final check · 14 clips</option><option value="dev">Tracker tuning · 11 clips</option><option value="old">Q67 · 38 earlier frames</option><option value="chassis">Bare chassis</option><option value="mixed">Robot with FUEL</option><option value="panorama">WPI · 360° camera</option><option value="snapshots">Other cameras · 8 frames</option><option value="fuel">FUEL · 1,053 frames</option></select></label>
+<label>Processing <select id="mode"><option value="candidate">Spatial rules on V7 only</option><option value="raw" selected>All standard</option><option value="spatial">All with spatial rules</option><option value="tracks">All with tracking</option><option value="ablate">V7 · standard / spatial / tracking</option></select></label>
+<label>Show <select id="filter"><option value="all">All frames</option><option value="gain" selected>Gained vs first column</option><option value="loss">Lost vs first column</option><option value="change">Any change in counts</option></select></label>
+</nav>
+<div id="panels"></div>
+<div class="control"><button id="prev" aria-label="Previous frame">←</button><button id="play">Play</button><button id="next" aria-label="Next frame">→</button>
+<input type="range" min="0" id="scrub" aria-label="Frame"><code id="counter"></code></div>
+<footer><div class="key"><span class="matched">━ Matched</span><span class="miss">┅ Missed</span><span class="extra">━ Extra box</span><span id="trackKey"># Camera track ID · * Weak recovery</span></div><span id="source"></span></footer>
+<p id="note"></p>
+</main>
+<script>
+const sets=__SETS__;
+const get=id=>document.getElementById(id),controls=['set','mode','filter'].map(get),[set,mode,filter]=controls;
+const modes={candidate:['v5','v6','v7_spatial'],raw:['v5','v6','v7'],spatial:['v5_spatial','v6_spatial','v7_spatial'],tracks:['v5_tracks','v6_tracks','v7_tracks'],ablate:['v7','v7_spatial','v7_tracks']};
+const notes={onboard:'Historical replay used during tuning. Each frame starts with an empty tracker.',confirm:'14 clips scored after tuning. These clips share a match with the earlier footage. Each cut resets the tracker.',dev:'11 clips used to tune the tracking rules.',old:'38 earlier match frames also included in the historical replay.',chassis:'One low-base practice recording. Hardware in the background can draw extra boxes.',mixed:'Robot labels from the color practice set.',panorama:'Development views from a second camera at WPI.',snapshots:'Eight reserved camera views from Maryward and championship practice.',fuel:'Individual FUEL detections before cluster grouping. All three models share the same FUEL predictions.'};
+let frames=[],keys=[],pos=0,timer=0;
+const pct=x=>(100*x).toFixed(1)+'%';
+function counts(a){return ['matched','miss','extra'].map(t=>a.boxes.filter(b=>b[1]===t).length)}
+function boxes(a,w,h){
+ const scale=w/430;
+ return a.boxes.map(([[x,y,r,b],type,id,weak])=>{
+  let label='';
+  if(id!=null){
+   const top=Math.max(0,y-20*scale),left=Math.min(w-51*scale,x);
+   label='<rect x="'+left+'" y="'+top+'" width="'+50*scale+'" height="'+19*scale+'" fill="#111518"/><text x="'+(left+3*scale)+'" y="'+(top+14*scale)+'" font-size="'+13*scale+'" fill="currentColor">#'+id+(weak?'*':'')+'</text>';
+  }
+  return '<g class="'+type+'"><rect x="'+x+'" y="'+y+'" width="'+(r-x)+'" height="'+(b-y)+'" fill="none" stroke="currentColor" stroke-width="'+(2.4*scale)+'" stroke-dasharray="'+(type==='miss'?[6*scale,4*scale].join(' '):'none')+'"/>'+label+'</g>';
+ }).join('');
+}
+function show(){
+ const f=frames[pos],g=sets[set.value],wrap=get('panels');
+ get('scrub').value=pos;
+ get('counter').textContent=frames.length?(pos+1)+' / '+frames.length:'0 / 0';
+ get('trackKey').hidden=!keys.some(k=>k.endsWith('tracks'));
+ get('note').textContent=notes[set.value]+' Metrics cover all '+g.frames.length.toLocaleString('en-US')+' frames in this set. The filter changes only the pictures. Matching requires 50% overlap (IoU).';
+ if(!f){wrap.textContent='No frames match this filter.';get('source').textContent='';return}
+ get('source').textContent=f.index!=null?'Milstein Q67 / frame '+f.index:f.group+' / frame '+(f.num+1);
+ const [w,h]=f.size;
+ wrap.innerHTML=keys.map(k=>{
+  const a=f.outputs[k],s=g.stats[k],n=counts(a),v=k.slice(0,2).toUpperCase();
+  const method=k.endsWith('tracks')?'Tracking':k.endsWith('spatial')?'Spatial rules':'Standard';
+  return '<article><div class="title">'+v+'<small>'+method+'</small></div><div class="metrics"><span>'+pct(s.recall)+'<i>recall</i></span><span>'+pct(s.precision)+'<i>precision</i></span></div><div class="display" style="aspect-ratio:'+w+'/'+h+'"><img alt="'+v+' replay frame" src="'+f.url+'"><svg viewBox="0 0 '+w+' '+h+'">'+boxes(a,w,h)+'</svg></div><div class="caption"><span>'+s.tp.toLocaleString('en-US')+' / '+(s.tp+s.fn).toLocaleString('en-US')+' found · '+s.fp+' extra</span><span>'+n[0]+' matched here</span></div></article>';
+ }).join('');
+}
+function stop(){clearInterval(timer);timer=0;get('play').textContent='Play'}
+function rebuild(){
+ stop(); const g=sets[set.value];
+ for(const x of mode.options)x.disabled=!g.video&&['tracks','ablate'].includes(x.value);
+ if(mode.selectedOptions[0].disabled)mode.value='raw';
+ keys=modes[mode.value];
+ frames=g.frames.filter((f,i)=>{
+   f.num=i;const a=f.outputs[keys[0]],b=f.outputs[keys[2]];
+   if(filter.value==='gain')return a.miss.some(j=>!b.miss.includes(j));
+   if(filter.value==='loss')return b.miss.some(j=>!a.miss.includes(j));
+   if(filter.value==='change')return keys.some(k=>String(counts(a))!==String(counts(f.outputs[k])));
+   return true;
+ });
+ for(const k of ['prev','next','play','scrub'])get(k).disabled=frames.length<2;
+ pos=0;get('scrub').max=Math.max(0,frames.length-1);show()
+}
+function step(d){if(frames.length){pos=(pos+d+frames.length)%frames.length;show()}}
+get('prev').onclick=()=>{stop();step(-1)};get('next').onclick=()=>{stop();step(1)};
+get('play').onclick=()=>{if(timer){stop();return}get('play').textContent='Pause';timer=setInterval(()=>step(1),sets[set.value].video&&filter.value==='all'?230:850)};
+get('scrub').oninput=e=>{stop();pos=Number(e.target.value);show()};
+set.onchange=()=>{mode.value=sets[set.value].video?'tracks':'raw';filter.value='all';rebuild()};
+mode.onchange=filter.onchange=rebuild;
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){stop();step(e.key==='ArrowLeft'?-1:1)}});
+rebuild();
+// Open on the Southern Maine low robot. Keep every other gain and loss accessible.
+const example=frames.findIndex(f=>f.group==='audit-sm7-v5' && f.outputs.v6.miss.length && !f.outputs.v7.miss.length);
+if(example>=0){pos=example;show()}
+</script></html>

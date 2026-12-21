@@ -201,7 +201,7 @@ def run(paths, out, items):
             )
 
 
-def stress(paths):
+def stress(paths, *, output=RESULT, references=None):
     """Use the same artificial exposure and motion sensitivity check as the V5 replay."""
     cv2.setNumThreads(1)
     all_items = list(prior()) + list(new_views())
@@ -211,12 +211,14 @@ def stress(paths):
     if len(items) != 676:
         raise ValueError("Incomplete motion replay")
     ids = {k: digest(p) for k, p in paths.items()}
-    for dest in (RESULT, ROOT / "joint-v6-360"):
+    if references is None:
+        references = (RESULT, ROOT / "joint-v6-360")
+    for dest in references:
         if ids != json.loads((dest / "scores.json").read_text())["sha256"]:
             raise ValueError("Changed comparison models")
     trials = {}
     for variant in ("brightness_60pct", "horizontal_3px", "horizontal_7px"):
-        records = [r for r, _ in replay(paths, items, RESULT, condition=variant)]
+        records = [r for r, _ in replay(paths, items, output, condition=variant)]
         panels = score(records, paths)
         trials[variant] = {
             k: panels[k]["robot"]
@@ -229,7 +231,9 @@ def stress(paths):
                 for k, t in trials[variant].items()
             },
         )
-    (RESULT / "stress.json").write_text(
+    if ids != {k: digest(p) for k, p in paths.items()}:
+        raise ValueError("Models changed during replay")
+    (output / "stress.json").write_text(
         json.dumps(
             {
                 "sha256": ids,

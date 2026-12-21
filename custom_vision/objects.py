@@ -319,6 +319,8 @@ class ObjectPipeline:
         self.refine_small_fuel = config.get("refine_small_fuel", False)
         from .fuel_groups import supports_refinement, validate_joint_settings
         validate_joint_settings(config)
+        from .robot_tracks import RobotTracks, validate_tracking
+        self.robot_tracks = RobotTracks() if validate_tracking(config) else None
         if type(self.refine_small_fuel) is not bool or (self.refine_small_fuel and not supports_refinement(config)):
             raise ValueError("refine_small_fuel requires grouped raw FUEL or FUEL + robot detection")
         if type(self.check_fuel_shape) is not bool or (self.check_fuel_shape and not supports_refinement(config)):
@@ -464,7 +466,7 @@ class ObjectPipeline:
             raise ValueError("HSV bounds use OpenCV hue 0..179 and saturation/value 0..255.")
         return values.astype(np.uint8)
 
-    def process(self, frame_bgr: np.ndarray) -> list[dict]:
+    def process(self, frame_bgr: np.ndarray, *, captured: float | None = None) -> list[dict]:
         started = time.perf_counter()
         if not isinstance(frame_bgr, np.ndarray) or frame_bgr.dtype != np.uint8 or frame_bgr.ndim not in (2, 3) or min(frame_bgr.shape[:2]) <= 0:
             raise ValueError("ObjectPipeline.process requires a nonempty uint8 grayscale [H,W] or BGR [H,W,3] image.")
@@ -477,6 +479,10 @@ class ObjectPipeline:
         if self._calibration is not None and self._calibration[2] != (width, height):
             raise ValueError(f"Frame is {width}x{height}, but object calibration is {self._calibration[2]}; recalibrate at capture resolution.")
         grouped_in_decoder = False
+        weak_robots = []
+        if self.robot_tracks is not None and captured is None:
+            self.robot_tracks.reset()
+            raise ValueError("temporal_robots requires a capture timestamp in seconds")
         if self.backend == "contour":
             detections = self._process_contour(frame_bgr)
         elif self.backend == "hsv":
@@ -491,6 +497,8 @@ class ObjectPipeline:
             crops = []
             def decode(outputs, mapping=transform):
                 nonlocal grouped_in_decoder
+                if self.robot_tracks is not None and mapping is transform:
+                    weak_robots.extend(self.robot_tracks.weak_candidates(outputs, mapping))
                 if self.refine_small_fuel and mapping is transform:
                     from .fuel_refine import regions
                     if isinstance(outputs, np.ndarray) and outputs.ndim == 3 and outputs.shape[:2] == (1, 4 + len(self.labels)):
@@ -580,6 +588,8 @@ class ObjectPipeline:
                     delta = sum(d.get("ball_count", 1) for d in detections) - before
                     self.last_timings.update(refine_regions=len(tiles), extra_fuel=delta)
                 self.last_timings["refine_ms"] = (time.perf_counter()-tick)*1000
+        if self.robot_tracks is not None:
+            detections = self.robot_tracks.update(detections, weak_robots, captured, (width, height))
         if self._calibration is not None and detections:
             matrix, distortion, _size = self._calibration
             centers = np.asarray([detection["center"] for detection in detections], dtype=np.float64).reshape(-1, 1, 2)
