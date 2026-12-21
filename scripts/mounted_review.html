@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>1086 · Detection review</title>
+<style>
+:root{color-scheme:dark;--bg:#101924;--deck:#1b293a;--line:#35485c;--text:#edf4fb;--muted:#adc0d4;--robot:#61dbff;--fuel:#ffcf54;--gain:#78e1ba;--loss:#ff978b}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:16px clamp(14px,2.5vw,48px);max-width:1920px;background:var(--bg);color:var(--text);font:14px/1.45 "Avenir Next",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}h1{font-size:19px;letter-spacing:-.04em}h2{font-size:18px}
+small,footer,.secondary{font-size:13px;color:var(--muted)}
+code,.tabnum,output{font:13px/1.4 "SFMono-Regular",Consolas,monospace}
+.brand{font:bold italic 21px "Arial Black",system-ui;letter-spacing:-1px;color:var(--robot);padding-right:14px;border-right:1px solid var(--line)}
+header,nav,.line,.run,.controls,.stats,.actions,footer,.tags,label{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,.line,.run,.stats,footer{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:14px}
+nav{margin:17px 0 12px}
+button,select{color:var(--text);background:var(--deck);border:1px solid var(--line);padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit}
+button:enabled:hover,select:hover{border-color:var(--robot)}
+button:disabled,input:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--robot);outline-offset:3px}
+select{max-width:100%}
+.filters{display:flex;flex-wrap:wrap;gap:5px}
+.filters button{padding:7px 10px;background:none;border-color:transparent;color:var(--muted)}
+.filters button[aria-pressed=true]{background:#2b4359;color:var(--text)}
+.filters span{font-size:12px;margin-left:6px;color:var(--muted)}
+.gain{color:var(--gain)}.loss{color:var(--loss)}.fuel{color:var(--fuel)}.robot{color:var(--robot)}
+#metrics{background:var(--deck);padding:12px 18px;display:flex;align-items:center;gap:12px 26px;flex-wrap:wrap;border-radius:7px}
+#metrics div{display:grid;gap:4px}#metrics div:first-child{margin-right:auto}
+#metrics b{font-size:15px;font-weight:600}
+#metrics small{font-size:12px}#metrics em{font-style:normal;font-size:12px;margin-left:6px}
+.line{margin:14px 0 10px}
+.tags{gap:14px}.tags span:before{content:'';display:inline-block;height:9px;width:13px;border:2px solid currentColor;margin-right:5px;vertical-align:-1px}
+label{cursor:pointer;gap:5px}input{accent-color:var(--robot)}
+#truth{width:16px;height:16px;margin:0 2px 0 0}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+section{background:#14202d;border:1px solid var(--line);border-radius:6px;overflow:hidden;min-width:0}
+.run,.stats{padding:9px 14px}.run b{font-size:13px}
+.stage{position:relative;height:clamp(225px,42vh,620px);background:#070e15;overflow:hidden}
+.stage svg{position:absolute;width:100%;height:100%;inset:0}
+rect{stroke-width:2.5;vector-effect:non-scaling-stroke;fill:none}
+rect:hover{stroke-width:4}
+.ref{stroke:#fff;stroke-width:1.6;stroke-dasharray:5 4;pointer-events:none}
+.hide-ref .ref{display:none}
+.stats{font-size:13px;min-height:39px;gap:4px 14px}.stats b{margin-right:5px}
+.controls{flex-wrap:nowrap;gap:10px;margin:14px 0 10px}
+.controls button{padding:4px 12px;font-size:18px}
+#track{display:grid;position:relative;flex:1;min-width:60px;height:34px;align-items:center}
+canvas{height:24px;width:100%;position:absolute;inset:5px 0}
+input[type=range]{position:relative;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
+#track:focus-within{outline:2px solid var(--robot);outline-offset:3px}
+output{white-space:nowrap;min-width:60px}
+#filename{word-break:break-all;color:var(--muted);font-size:12px}
+footer{border-top:1px solid var(--line);margin-top:14px;padding:12px 0;gap:6px 16px}
+#none{padding:34px 0;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:800px){
+  main{grid-template-columns:1fr}.stage{height:32vh}
+  nav,.line,.tags{gap:8px}.filters{gap:1px}.filters button{padding:5px 6px}
+  #metrics{display:grid;grid-template-columns:1fr 1fr;padding:10px 12px;gap:10px}
+  #metrics div:first-child{grid-column:1/-1}#metrics em{display:block;margin:0}
+  .stats{font-size:12px}.run,.stats{padding:8px 10px}
+}
+</style>
+<header>
+  <div class="actions"><span class="brand">1086</span><h1>Detection review</h1></div>
+  <small id="timing"></small>
+</header>
+<nav aria-label="Filter comparison">
+  <select id="pair" aria-label="Models to compare" hidden></select>
+  <select id="scene" aria-label="Scene source"></select>
+  <div class="filters" id="filters" role="group" aria-label="Frame filters"></div>
+</nav>
+<div id="metrics" aria-label="Source summary"></div>
+<div class="line">
+  <p id="caption" aria-live="polite"></p>
+  <div class="tags"><span class="robot">Robot</span><span class="fuel">FUEL</span>
+    <label><input type="checkbox" checked id="truth">Dashed labels</label>
+  </div>
+</div>
+<main>
+  <section><div class="run"><h2>V2</h2><b id="v2count"></b></div><div class="stage" id="v2"></div><div class="stats" id="v2stats"></div></section>
+  <section><div class="run"><h2>V3</h2><b id="v3count"></b></div><div class="stage" id="v3"></div><div class="stats" id="v3stats"></div></section>
+  <section hidden><div class="run"><h2>V4</h2><b id="v4count"></b></div><div class="stage" id="v4"></div><div class="stats" id="v4stats"></div></section>
+</main>
+<div id="none" hidden>No frames match this filter. <button id="reset">Show all frames</button></div>
+<div class="controls">
+  <button id="prev" aria-label="Previous frame">←</button>
+  <div id="track"><canvas id="strip" aria-hidden="true"></canvas><input type="range" min="0" id="seek" aria-label="Frame within filter"></div>
+  <button id="next" aria-label="Next frame">→</button>
+  <output id="position" for="seek"></output>
+</div>
+<div class="line">
+  <code id="filename"></code>
+  <small><span class="gain">▮ Fewer errors</span> &nbsp; <span class="loss">▮ More errors</span> &nbsp; ▮ Same count</small>
+</div>
+<footer>
+  <span id="method"></span>
+  <span>← → Browse &nbsp; T Labels &nbsp; Hover boxes for scores</span>
+</footer>
+<script>
+"use strict";
+const {scores,rows}=/*RESULTS*/;
+const $=id=>document.getElementById(id);
+const node=(tag,text,cls='')=>{
+  const n=document.createElement(tag);
+  n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+};
+const pairs='v4' in rows[0]?[['v2','v4'],['v3','v4'],['v2','v3']]:[['v2','v3']];
+const pair=$('pair');
+for(const p of pairs)pair.add(new Option(p.map(m=>m.toUpperCase()).join(' vs '),p.join('-')));
+pair.hidden=pairs.length===1;
+let models,base,candidate;
+const ms=scores.desktop_forward_decode_ms;
+const confidence=scores.confidence==null?'':'Confidence ≥ '+scores.confidence.toFixed(2)+' · ';
+$('method').textContent=confidence+'IoU ≥ '+scores.iou.toFixed(2)+' · Errors count missed and extra boxes across labeled classes.';
+const titles={
+ 'mounted-v2':'9483 · Color onboard','mounted-extra-v2':'2025 · Grayscale onboard',
+ 'mounted-scr-v3':'SCR · Onboard','mounted-field-v3':'587 · GoPro onboard',
+ 'mounted-parallax-v3':'2023 · Robot POV',
+ 'mounted-south-v4':'Southern Cross · Onboard','mounted-blind-v4':'Half Hollow Hills · Onboard','mounted-fuel-v4':'REBUILT · Grayscale gym',
+ 'mixed-v2':'REBUILT · Mixed crops','empty-v2':'Empty field & practice',
+ 'project516':'FUEL · Practice','broadcast':'REBUILT · Robot labels only',
+ 'manual-2024':'2024 · Reviewed labels','tiny-piles':'Small piles · Synthetic','medium-piles':'Medium piles · Synthetic'
+};
+const mounted=r=>r.group.startsWith('mounted-')&&r.group!=='mounted-fuel-v4';
+const sourceName=k=>titles[k]||k;
+const errors=s=>s.fp+s.fn;
+const total=(r,m)=>r.known.reduce((n,c)=>n+errors(r.stats[m][c]),0);
+function fuelOutput(detections){
+  return detections.filter(d=>d.label==='fuel').map(d=>JSON.stringify([d.bbox_xyxy,d.confidence])).sort().join('|');
+}
+const filters=[
+ ['All',()=>true],['Gains',r=>r.delta>0],['Losses',r=>r.delta<0],
+ ['Robot errors',r=>r.known.includes('robot')&&errors(r.stats[candidate].robot)>0],
+ ['FUEL',r=>r.known.includes('fuel')&&[r.truth,r[base],r[candidate]].some(list=>list.some(d=>d.label==='fuel'))],
+ ['No targets',r=>r.known.includes('fuel')&&r.known.includes('robot')&&!r.truth.length]
+];
+const scene=$('scene');
+if(rows.some(mounted))scene.add(new Option('All onboard cameras','@mounted'));
+scene.add(new Option('All sources','@all'));
+for(const key of [...new Set(rows.map(r=>r.group))].sort((a,b)=>Number(b.startsWith('mounted-'))-Number(a.startsWith('mounted-')))){
+  scene.add(new Option(sourceName(key),key));
+}
+let source=[],pool=[],at=0,active=0;
+const buttons=filters.map(([title],i)=>{
+  const button=node('button',title);
+  button.append(node('span',''));
+  button.onclick=()=>selectFilter(i);
+  $('filters').append(button);
+  return button;
+});
+function metrics(){
+  const container=$('metrics'),name=node('div','');
+  name.append(node('small','Source totals · All filters'),node('b',source.length+' frames · '+models.join(' → ').toUpperCase()));
+  container.replaceChildren(name);
+  for(const c of ['robot','fuel']){
+    const group=source.filter(r=>r.known.includes(c));
+    if(!group.length)continue;
+    const sum=(model,field)=>group.reduce((n,r)=>n+r.stats[model][c][field],0);
+    const label=c==='robot'?'Robot':'FUEL';
+    for(const field of ['tp','fp']){
+      const [a,b]=models.map(m=>sum(m,field));
+      const truth=a+sum(base,'fn');
+      if(field==='tp'&&!truth)continue;
+      const delta=b-a,good=field==='tp'?delta:-delta;
+      const part=node('div','');
+      const heading=label+(field==='tp'?' matched / '+truth:' extras');
+      const value=node('b',a+' → '+b);
+      value.append(node('em',(delta>0?'+':'')+delta,good>0?'gain':good<0?'loss':'secondary'));
+      part.append(node('small',heading),value);
+      container.append(part);
+    }
+  }
+  if(source.some(r=>r.known.includes('fuel'))){
+    const unchanged=source.filter(r=>r.identicalFuel).length;
+    const part=node('div','');
+    part.append(node('small','Identical FUEL output'),node('b',unchanged+' / '+source.length+' frames'));
+    container.append(part);
+  }
+}
+function selectPair(first=false){
+  models=pairs[pair.selectedIndex];
+  [base,candidate]=models;
+  document.title='1086 · '+pair.selectedOptions[0].text+' detection review';
+  const timed=models.every(m=>Number.isFinite(ms?.[m]?.p50));
+  $('timing').textContent=timed?'Desktop CPU · Median forward + decode    '+models.map(m=>m.toUpperCase()+' '+ms[m].p50.toFixed(1)+' ms').join('    /    '):'';
+  for(const m of ['v2','v3','v4']){
+    const visible=models.includes(m);
+    $(m).closest('section').hidden=!visible;
+    if(!visible)$(m).replaceChildren();
+  }
+  buttons[3].firstChild.textContent=candidate.toUpperCase()+' robot errors';
+  for(const r of rows){
+    r.delta=total(r,base)-total(r,candidate);
+    r.identicalFuel=fuelOutput(r[base])===fuelOutput(r[candidate]);
+  }
+  selectSource(first,pool[at]);
+}
+function selectSource(first=false,keep=null){
+  source=rows.filter(r=>scene.value==='@all'||(scene.value==='@mounted'?mounted(r):r.group===scene.value));
+  metrics();
+  buttons.forEach((b,i)=>b.lastChild.textContent=source.filter(filters[i][1]).length);
+  selectFilter(active,first,keep);
+}
+function selectFilter(i,first=false,keep=null){
+  active=i;
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  pool=source.filter(filters[active][1]);
+  at=Math.max(0,pool.indexOf(keep));
+  if(first){
+    const gainedRobot=r=>mounted(r)&&r.delta>0&&r.stats[candidate].robot?.tp>r.stats[base].robot?.tp;
+    const clean=pool.findIndex(r=>gainedRobot(r)&&total(r,candidate)===0);
+    at=clean>=0?clean:Math.max(0,pool.findIndex(gainedRobot));
+  }
+  render();
+}
+function svgNode(tag,attrs={}){
+  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [key,val] of Object.entries(attrs))n.setAttribute(key,val);
+  return n;
+}
+function draw(r,model){
+  const [w,h]=r.size;
+  const svg=svgNode('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':model.toUpperCase()+' boxes'});
+  const image=svgNode('image',{href:r.file,width:w,height:h});
+  image.addEventListener('error',()=>{if(svg.isConnected)$(model).replaceChildren(node('p','Image missing. Keep the review beside the original dataset.'));});
+  svg.append(image);
+  function box(d,reference){
+    const [x,y,right,bottom]=d.bbox_xyxy;
+    const rect=svgNode('rect',{x,y,width:right-x,height:bottom-y,stroke:'var(--'+d.label+')',class:reference?'ref':''});
+    const tooltip=svgNode('title');
+    tooltip.textContent=d.label+' · '+(reference?'Reference':(d.confidence*100).toFixed(1)+'%');
+    rect.append(tooltip);svg.append(rect);
+  }
+  r[model].forEach(d=>box(d,false));
+  r.truth.forEach(d=>box(d,true));
+  $(model).replaceChildren(svg);
+  const n=total(r,model);
+  $(model+'count').textContent=n+(n===1?' error':' errors');
+  const stats=$(model+'stats');
+  stats.replaceChildren();
+  for(const cls of r.known){
+    const s=r.stats[model][cls],line=node('span','');
+    const matched=s.tp+s.fn?s.tp+'/'+(s.tp+s.fn)+' matched':'none labeled';
+    line.append(node('b',cls==='fuel'?'FUEL':'Robot',cls),matched+' · '+s.fp+' extra');
+    stats.append(line);
+  }
+}
+function timeline(){
+  const canvas=$('strip'),scale=window.devicePixelRatio||1;
+  canvas.width=Math.round(canvas.clientWidth*scale);canvas.height=Math.round(canvas.clientHeight*scale);
+  if(!pool.length)return;
+  const ctx=canvas.getContext('2d'),step=canvas.width/pool.length;
+  const colors=getComputedStyle(document.documentElement);
+  pool.forEach((r,i)=>{
+    const gap=step>5*scale?scale:0;
+    ctx.fillStyle=r.delta?colors.getPropertyValue(r.delta>0?'--gain':'--loss'):'#53687d';
+    ctx.fillRect(Math.floor(i*step),scale*6,Math.max(1,Math.ceil(step)-gap),scale*12);
+  });
+  ctx.fillStyle='#fff';
+  ctx.fillRect((at+.5)*step-1.5*scale,0,3*scale,canvas.height);
+}
+function render(){
+  const r=pool[at];
+  $('prev').disabled=at===0;
+  $('next').disabled=at>=pool.length-1;
+  $('seek').max=Math.max(0,pool.length-1);
+  $('seek').value=at;
+  $('seek').disabled=pool.length<2;
+  $('position').textContent=(r?at+1:0)+' / '+pool.length;
+  $('none').hidden=!!r;
+  document.querySelector('main').hidden=!r;
+  $('filename').textContent=r?r.name+' · '+r.size.join(' × '):'';
+  $('caption').replaceChildren();
+  timeline();
+  if(!r)return;
+  const change=r.delta>0?'fewer':r.delta<0?'more':'';
+  const amount=Math.abs(r.delta);
+  const outcome=amount?amount+' '+change+' '+(amount===1?'error':'errors'):'Same error count';
+  $('caption').append(node('strong',sourceName(r.group)),'   /   ',node('span',outcome,r.delta>0?'gain':r.delta<0?'loss':'secondary'));
+  if(r.known.length===1)$('caption').append('   /   Only '+r.known[0]+' scored');
+  for(const model of models)draw(r,model);
+}
+function move(n){at=Math.min(Math.max(0,n),Math.max(0,pool.length-1));render();}
+scene.onchange=()=>selectSource();
+pair.onchange=()=>selectPair();
+$('prev').onclick=()=>move(at-1);
+$('next').onclick=()=>move(at+1);
+$('seek').oninput=e=>move(Number(e.target.value));
+$('truth').onchange=()=>document.body.classList.toggle('hide-ref',!$('truth').checked);
+$('reset').onclick=()=>selectFilter(0);
+window.addEventListener('resize',timeline);
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
+  if(e.key.toLowerCase()==='t'){$('truth').click();return;}
+  if(e.target===$('seek'))return;
+  const pos={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:pool.length-1}[e.key];
+  if(typeof pos==='number'){e.preventDefault();move(pos);}
+});
+pair.selectedIndex=0;
+selectPair(true);
+</script>
+</html>

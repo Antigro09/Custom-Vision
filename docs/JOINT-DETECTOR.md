@@ -1,5 +1,7 @@
 # One Jetson detector for FUEL and robots
 
+**Follow-up** · [Onboard V3 and V4 training and results](MOUNTED-DETECTOR.md). The tables below cover the original V1 and V2 experiments.
+
 I want one pass through the network for a color frame. Both old models used class 0, so just combining their output lists was going to give us two inferences and two meanings for zero. I kept the robot checkpoint as the starting point, moved its class to 1 by name and trained the shared detector on both tasks.
 
 **Desktop experiment only.** The current FUEL profile, competition images, Orange Pi and robot are unchanged. The candidate profile is [joint-preview.yaml](../config/joint-preview.yaml) with local dashboard only and NetworkTables disabled.

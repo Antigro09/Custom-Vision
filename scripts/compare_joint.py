@@ -22,7 +22,7 @@ from scripts.prepare_robot_pilot import fingerprint
 SIZE = 512
 
 
-def load_engine(model, expected):
+def load_engine(model, expected, *, raw=False):
     import onnxruntime as ort
 
     meta = json.loads(model.with_suffix(".json").read_text())
@@ -47,6 +47,8 @@ def load_engine(model, expected):
 
     def infer(batch, transform):
         result = engine.run(None, {name: batch})[0]
+        if raw:
+            return result
         return decode_yolo_output(result, expected, transform, 0.25, 0.45)
 
     return infer
