@@ -9,4 +9,6 @@ dest=$(mktemp -d build/preprocess-compile.XXXXXX)
 trap 'rm -rf "$dest"' EXIT
 "$nvcc" -std=c++17 -arch=native -O3 --shared --cudart shared -Xcompiler=-fPIC \
     native/cuda_preprocess.cu -o "$dest/cuda_preprocess.so"
+sha256sum native/cuda_preprocess.cu scripts/build_cuda_preprocess.sh > "$dest/cuda_preprocess.sources"
 mv "$dest/cuda_preprocess.so" build/cuda_preprocess.so
+mv "$dest/cuda_preprocess.sources" build/cuda_preprocess.sources

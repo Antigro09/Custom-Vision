@@ -177,6 +177,80 @@ def apply_controls(source, controls):
     return {name: actual.get(name) for name in names}
 
 
+def restore_controls(source, controls):
+    """Reapply a saved readback without walking a quantized shutter up at each start."""
+    actual = apply_controls(source, controls)
+    for mode, timer in (("auto_exposure", "exposure_time_absolute"),
+                        ("exposure_auto", "exposure_absolute")):
+        if controls.get(mode) != 1 or actual.get(mode) != 1 or timer not in controls:
+            continue
+        requested, observed = controls[timer], actual.get(timer)
+        if type(observed) is not int or observed <= requested:
+            continue
+        # Some UVC drivers report the top of a shutter interval and round
+        # that value up yet again on write. Try once inside the lower bin.
+        # Only shorten an overlong exposure. Validate again against the device.
+        candidate = requested - (observed - requested)
+        if candidate < 1:
+            continue
+        try:
+            corrected = apply_controls(source, {timer: candidate})[timer]
+        except ValueError:
+            continue  # Lower value outside the advertised range or step.
+        if type(corrected) is int and abs(corrected - requested) < observed - requested:
+            actual[timer] = corrected
+        else:
+            actual[timer] = apply_controls(source, {timer: requested})[timer]
+    return actual
+
+
+def latch_manual_gain(source, target):
+    """Latch an explicit manual gain after startup, even on a stale UVC readback.
+
+    On some cameras STREAMON replaces the hardware's gain without changing
+    the driver's cached value. A write of that same value can be ignored.
+    Select one adjacent advertised step, then restore the saved gain before
+    publishing. Never probe outside the advertised range.
+    """
+    path = device_path(source)
+    descriptors = parse_controls(_run(path, "--list-ctrls-menus"))
+    validate_controls({"gain": target}, descriptors)
+    spec = next(d for d in descriptors if d["name"] == "gain")
+    if spec["type"] != "int":
+        raise ValueError("Expected an integer gain control")
+    step = max(1, spec.get("step", 1))
+    adjacent = target-step if target-step >= spec["min"] else target+step
+    try:
+        if adjacent <= spec["max"]:
+            _run(path, "--set-ctrl", f"gain={adjacent}")
+    finally:
+        _run(path, "--set-ctrl", f"gain={target}")
+
+
+def verify_stream_exposure(camera):
+    """Check a manual timer after STREAMON, when some drivers quantize it again."""
+    controls = camera["controls"]
+    for mode, timer in (("auto_exposure", "exposure_time_absolute"),
+                        ("exposure_auto", "exposure_absolute")):
+        if controls.get(mode) != 1 or timer not in controls:
+            continue
+        # The first read can still be the driver's cached pre-stream value.
+        # Bound retries to startup. No control I/O belongs in steady-state inference.
+        changed = False
+        for _ in range(2):
+            state = exposure_state(camera["source"], camera["fps"])
+            if not state:
+                break
+            if state["auto"] or state["ticks"] != controls[timer]:
+                restore_controls(camera["source"], {mode: 1, timer: controls[timer]})
+                changed = True
+        if "gain" in controls:
+            latch_manual_gain(camera["source"], controls["gain"])
+            changed = True
+        return changed
+    return False
+
+
 def exposure_state(source, fps):
     """Describe standard V4L2 exposure controls in units of 100 microseconds."""
     controls = {item["name"]: item for item in parse_controls(_run(source, "--list-ctrls-menus"))}

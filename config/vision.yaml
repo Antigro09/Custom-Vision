@@ -92,5 +92,4 @@ pipelines:
       - 640
       - 640
       confidence_threshold: 0.35
-      max_detections: 16
       max_masks: 8

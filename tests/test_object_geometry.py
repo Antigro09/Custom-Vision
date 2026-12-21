@@ -238,10 +238,10 @@ def test_intake_offset_approach_preserves_capture_heading_without_motion_command
     assert near["approach"]["translation_m"] == [0., 0., 0.]
 
 
-def test_geometry_work_bounded_by_configured_target_limit():
+def test_legacy_geometry_limit_does_not_truncate_live_targets():
     result = pipeline({"max_targets": 1}).enrich([detection(), detection((600., 400.))], SHAPE, 1.)
-    assert len(result["objects"]["targets"]) == 1
-    assert result["detections"][1]["robot_relative"]["invalid_reason"] == "target_limit_exceeded"
+    assert len(result["objects"]["targets"]) == 2
+    assert all(d["robot_relative"]["valid"] for d in result["detections"])
 
 
 @pytest.mark.parametrize("settings", [
@@ -249,7 +249,7 @@ def test_geometry_work_bounded_by_configured_target_limit():
     {"max_range_m": float("inf")}, {"min_range_m": 3, "max_range_m": 1},
     {"anchor": "circle"}, {"pixel_std_px": 0}, {"tracking_ttl_s": 30},
     {"intake_offset_m": [1]}, {"intake_offset_m": [True, 0]},
-    {"reject_clipped_boxes": 1}, {"max_targets": True}, {"max_targets": 999}, {"taget_height_m": .1},
+    {"reject_clipped_boxes": 1}, {"max_targets": True}, {"max_targets": 0}, {"taget_height_m": .1},
 ])
 def test_configuration_validation_rejects_unsafe_or_misspelled_settings(settings):
     with pytest.raises(ValueError, match="geometry"):
@@ -266,11 +266,13 @@ def test_concurrent_reset_and_enrich_remain_coherent():
     assert all(result["objects"]["targets"][0]["capture_monotonic_us"] == result["objects"]["capture_monotonic_us"] for result in results)
 
 
-def test_tracking_history_has_fixed_memory_bound_under_new_ids():
+def test_tracking_history_expires_by_time_without_eviction_by_count():
     pipe = pipeline({"max_targets": 1, "tracking_ttl_s": .5})
     for index in range(20):
         pipe.enrich([detection(class_id=index)], SHAPE, 1. + index * .001)
-        assert len(pipe._tracks) <= 2
+        assert len(pipe._tracks) == index + 1
+    pipe.enrich([detection()], SHAPE, 1.55)
+    assert len(pipe._tracks) == 1
 
 
 def test_unknown_class_identity_is_not_implicitly_one_shared_track_class():

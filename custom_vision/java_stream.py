@@ -20,7 +20,10 @@ QUALITY = Struct("<2f")
 MOTION = Struct("<q3fI2f")
 DISC = Struct("<3f")
 INT = Struct("<i")
-MAX_TARGETS, MAX_DISCS, MAX_POINTS = 32, 12, 16
+V1_TARGETS, MAX_DISCS, MAX_POINTS = 32, 12, 16
+# Match FrameDecoder. A malformed or oversized transport must fail explicitly.
+MAX_PACKET_BYTES = 1 << 20
+OBJECT_COUNT = Struct("<I")
 _hash = lru_cache(maxsize=128)(signature)
 
 
@@ -74,12 +77,19 @@ def _object(out, d, target, selected):
     x0, y0, x1, y1 = d["bbox_xyxy"]
     angles = d.get("yaw_deg") is not None and d.get("pitch_deg") is not None
     stereo = target and target.get("method") == "rectified_stereo_depth"
+    count = d.get("ball_count", 1)
+    if type(count) is not int or not 1 <= count <= 0x7fffffff:
+        raise ValueError("invalid camera_v1 member count")
+    if count > 1 and (target or d.get("label") != "fuel"):
+        raise ValueError("FUEL image groups cannot carry a metric track")
     flags = (int(angles) | (2 if target else 0) | (4 if stereo else 0)
-             | (8 if target and selected == target["track_id"] else 0))
+             | (8 if target and selected == target["track_id"] else 0) | (16 if count > 1 else 0))
     out.extend(OBJECT.pack(d.get("class_id", -1), x0, y0, x1, y1, d["confidence"],
                            -d["yaw_deg"] if angles else 0., d["pitch_deg"] if angles else 0.,
                            float(d.get("area_px", (x1-x0)*(y1-y0))), flags))
     out.extend(_string(d["label"]))
+    if count > 1:
+        out.extend(OBJECT_COUNT.pack(count))
     if target:
         out.extend(METRIC.pack(target["track_id"], target["track_observations"],
                                *target["translation_m"], target["uncertainty"]["max_position_std_m"],
@@ -102,7 +112,9 @@ def encode(payload, binding, source, depth=None, motion=None):
     guard, discs = depth if depth and connected and not tag else (0, ())
     if len(discs) > MAX_DISCS:
         guard, discs = 2, ()
-    if len(detections) > MAX_TARGETS or len(points) > MAX_POINTS or (pose and len(ids) > MAX_TARGETS):
+    extended = not tag and (len(detections) > V1_TARGETS
+                            or any(d.get("ball_count", 1) != 1 for d in detections))
+    if (tag and len(detections) > V1_TARGETS) or len(points) > MAX_POINTS or (pose and len(ids) > V1_TARGETS):
         raise ValueError("camera_v1 capacity exceeded")
     if not connected or tag or guard == 2:
         motion = None
@@ -112,11 +124,13 @@ def encode(payload, binding, source, depth=None, motion=None):
              | (8 if pose else 0) | (16 if motion else 0))
     layout = payload.get("field_layout_revision")
     out = bytearray(HEADER.pack(
-        b"CV01", flags, guard, width, height, _hash(payload["boot_id"]), payload["packet_seq"],
+        b"CV02" if extended else b"CV01", flags, guard, width, height, _hash(payload["boot_id"]), payload["packet_seq"],
         payload["frame_id"], capture, payload["capture_monotonic_us"], binding,
         _hash(layout) if layout else 0, source, sigma, payload.get("fps", 0.),
         payload["latency_ms"], payload.get("detector_ms", 0.), payload.get("depth_ms", 0.),
-        len(detections), len(discs), len(points), 0))
+        0 if extended else len(detections), len(discs), len(points), 0))
+    if extended:
+        out.extend(OBJECT_COUNT.pack(len(detections)))
     out.extend(_string(payload["pipeline"]))
     if tag:
         for detection in detections:
@@ -149,4 +163,6 @@ def encode(payload, binding, source, depth=None, motion=None):
     if motion:
         out.extend(MOTION.pack(motion["from_us"], *motion["delta"], motion["inliers"],
                                motion["inlier_fraction"], motion["rms_px"]))
+    if len(out) > MAX_PACKET_BYTES:
+        raise ValueError("camera_v1 packet exceeds transport byte budget")
     return bytes(out)

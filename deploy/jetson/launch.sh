@@ -10,6 +10,9 @@ if [[ -d build/nt-python ]]; then export PYTHONPATH="$PWD:$PWD/build/nt-python";
 mode=${1:-both}
 case "$mode" in
  tags|mono-720|mono-800) ;;
+ dual) [[ -f config/dual-trt.yaml ]] || { echo 'Set up the second camera with camera_profiles.py --second-camera first.'; exit 2; }
+ sha256sum -c models/fuel-512/best.engine.sha256
+ mode=dual-trt ;;
  color-720|color-800) sha256sum -c models/fuel-512/best.engine.sha256 ;;
  both|fuel)
  if [[ -e models/fuel-512/best.engine || -e models/fuel-512/best.engine.sha256 ]]; then

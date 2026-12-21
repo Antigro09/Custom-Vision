@@ -1,4 +1,5 @@
 """Generate the local desktop modes without overwriting dashboard edits."""
+import argparse
 from copy import deepcopy
 from pathlib import Path
 
@@ -16,7 +17,7 @@ def desktop_modes(template):
     color["settings"] = dict(backend="hsv", task="detect", label="fuel",
                              hsv_lower=[16, 90, 75], hsv_upper=[40, 255, 255],
                              min_area_px=70, morphology_kernel=3,
-                             split_round_blobs=True, max_detections=16)
+                             split_round_blobs=True, group_fuel=True)
     modes = {}
     for name, pipelines in (("both-trt", [tag, obj]), ("tags", [tag]), ("fuel-trt", [obj]),
                             ("both-color", [tag, color]), ("fuel-color", [color])):
@@ -36,7 +37,34 @@ def desktop_modes(template):
     return modes
 
 
-def create(directory):
+def dual_mode(shared, second):
+    """Keep only the first camera's measured intrinsics when splitting a bench profile."""
+    desktop_modes(shared)  # Check the local-only contract and shared capture.
+    if not isinstance(second, str) or not second.startswith("/dev/"):
+        raise ValueError("Pass a V4L2 camera path, preferably /dev/v4l/by-id/...-video-index0")
+    result = deepcopy(shared)
+    tag, obj = result["pipelines"]
+    first = tag["camera"]["source"]
+    first = f"/dev/video{first}" if isinstance(first, int) else first
+    if Path(first).resolve() == Path(second).resolve():
+        raise ValueError("Use two different camera devices")
+    result["parallel_pair"] = False
+    obj["camera"] = dict(source=second, backend="v4l2", fourcc="MJPG", width=1280,
+                         height=720, fps=30, v4l2_buffers=2,
+                         controls={"auto_exposure": 3, "exposure_dynamic_framerate": 0})
+    obj["calibration"] = obj["robot_to_camera"] = None
+    obj.pop("geometry", None)
+    obj.pop("pickup", None)
+    obj["settings"]["group_fuel"] = True
+    if (obj["settings"].get("backend") == "tensorrt" and obj["settings"].get("labels") == ["fuel"]
+            and obj["settings"].get("output_format") == "yolov8_raw" and obj["settings"].get("task") == "detect"
+            and obj["settings"].get("allowed_class_ids") is None):
+        obj["settings"].setdefault("refine_small_fuel", True)
+    obj["settings"].pop("max_detections", None)
+    return result
+
+
+def create(directory, second=None):
     directory = Path(directory)
     template = yaml.safe_load((directory / "jetson-brio.yaml").read_text())
     for mode, config in desktop_modes(template).items():
@@ -46,6 +74,16 @@ def create(directory):
             with path.open("x") as file:
                 file.write(text)
 
+    if second:
+        path = directory / "dual-trt.yaml"
+        if not path.exists():
+            shared = yaml.safe_load((directory / "both-trt.yaml").read_text())
+            config = dual_mode(shared, second)
+            with path.open("x") as file:
+                yaml.safe_dump(config, file, sort_keys=False)
+
 
 if __name__ == "__main__":
-    create("config")
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--second-camera", help="Set up a second 720p30 MJPEG camera for FUEL")
+    create("config", cli.parse_args().second_camera)

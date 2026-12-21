@@ -29,4 +29,3 @@ pipelines:
       min_area_px: 70
       morphology_kernel: 3
       split_round_blobs: true
-      max_detections: 16

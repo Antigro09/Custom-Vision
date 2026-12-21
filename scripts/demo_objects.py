@@ -46,7 +46,7 @@ def main():
     config['pipelines']=config['pipelines'][:1];cfg=config['pipelines'][0]
     cfg.update(name='synthetic_objects',input_kind='synthetic',calibration='calibration.json',robot_to_camera=mount)
     cfg['camera'].update(source='synthetic-demo',width=1280,height=800,fps=30)
-    cfg['settings']={'backend':'contour','label':'synthetic_ball_candidate','threshold':180,'min_circularity':.6,'max_detections':16}
+    cfg['settings']={'backend':'contour','label':'synthetic_ball_candidate','threshold':180,'min_circularity':.6}
     cfg['geometry'].update(target_height_m=.05,intake_offset_m=[.5,0])
     path=directory/'vision.yaml';path.write_text(yaml.safe_dump(config,sort_keys=False))
     from custom_vision import app

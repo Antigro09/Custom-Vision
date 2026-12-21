@@ -101,13 +101,13 @@ class _RGBTensorPacker:
 
 
 def classwise_nms(boxes: np.ndarray, scores: np.ndarray, class_ids: np.ndarray,
-                  iou_threshold: float = 0.45, max_detections: int = 100) -> list[int]:
+                  iou_threshold: float = 0.45, max_detections: int | None = None) -> list[int]:
     """Greedy NMS only suppresses overlapping boxes of the same class."""
-    if not 0 <= iou_threshold <= 1 or max_detections < 1:
+    if not 0 <= iou_threshold <= 1 or (max_detections is not None and max_detections < 1):
         raise ValueError("NMS requires IoU in [0,1] and a positive detection limit.")
     order = np.argsort(-scores, kind="stable")
     keep = []
-    while order.size and len(keep) < max_detections:
+    while order.size and (max_detections is None or len(keep) < max_detections):
         current = int(order[0])
         keep.append(current)
         remaining = order[1:]
@@ -127,7 +127,7 @@ def classwise_nms(boxes: np.ndarray, scores: np.ndarray, class_ids: np.ndarray,
 
 def decode_yolo_output(output: np.ndarray, labels: list[str], transform: LetterboxTransform,
                        confidence_threshold: float = 0.35, iou_threshold: float = 0.45,
-                       max_detections: int = 100, *, output_format: str = "yolov8_raw",
+                       max_detections: int | None = None, *, output_format: str = "yolov8_raw",
                        prototypes: np.ndarray | None = None, max_masks: int = 8,
                        max_contour_points: int = 32, mask_threshold: float = 0.5,
                        allowed_class_ids: list[int] | None = None) -> list[dict]:
@@ -140,7 +140,7 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
     """
     if not labels or not 0 <= confidence_threshold <= 1:
         raise ValueError("YOLO needs labels and a confidence threshold in [0,1].")
-    if max_detections < 1 or not 0 <= iou_threshold <= 1:
+    if (max_detections is not None and max_detections < 1) or not 0 <= iou_threshold <= 1:
         raise ValueError("YOLO needs positive max_detections and IoU in [0,1].")
     if not 1 <= max_masks <= 16 or not 4 <= max_contour_points <= 64 or not 0 < mask_threshold < 1:
         raise ValueError("Mask limits require 1..16 masks, 4..64 contour points and threshold in (0,1).")
@@ -209,9 +209,9 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
     boxes, scores, class_ids, coefficients = boxes[valid], scores[valid], class_ids[valid], coefficients[valid]
     if not len(boxes):
         return []
-    # Bound CPU NMS work for an unexpectedly noisy model at startup.
-    if len(boxes) > 1:
-        order = np.argsort(-scores, kind="stable")[:3000]
+    # Raw NMS sorts survivors once, after clipping. End-to-end has no NMS.
+    if output_format == "yolo26_end2end" and len(boxes) > 1:
+        order = np.argsort(-scores, kind="stable")
         boxes, scores, class_ids, coefficients = boxes[order], scores[order], class_ids[order], coefficients[order]
     network_boxes = boxes
     boxes = transform.restore_boxes(boxes)
@@ -220,7 +220,8 @@ def decode_yolo_output(output: np.ndarray, labels: list[str], transform: Letterb
     if prototypes is not None:
         network_boxes, coefficients = network_boxes[valid], coefficients[valid]
     keep = (classwise_nms(boxes, scores, class_ids, iou_threshold, max_detections)
-            if output_format == "yolov8_raw" and len(boxes) > 1 else range(min(len(boxes), max_detections)))
+            if output_format == "yolov8_raw" and len(boxes) > 1
+            else range(len(boxes) if max_detections is None else min(len(boxes), max_detections)))
     detections = []
     for rank, i in enumerate(keep):
         detection = _detection(int(class_ids[i]), labels[int(class_ids[i])], float(scores[i]), boxes[i],
@@ -305,9 +306,22 @@ class ObjectPipeline:
         self._model = None
         self._cuda_shape = self._cuda_transform = None
         self._calibration = None
-        self.max_detections = int(config.get("max_detections", 16))
-        if not 1 <= self.max_detections <= 32:
-            raise ValueError("max_detections must be in 1..32.")
+        # Old saved profiles may carry max_detections. Keep loading them, but
+        # never truncate a live frame to an old UI preference.
+        legacy = self.config.pop("max_detections", None)
+        if legacy is not None and (type(legacy) is not int or legacy < 1):
+            raise ValueError("Invalid legacy max_detections")
+        self.group_fuel = config.get("group_fuel", False)
+        if type(self.group_fuel) is not bool:
+            raise ValueError("group_fuel must be boolean")
+        self.check_fuel_shape = config.get("check_fuel_shape", False)
+        self.refine_small_fuel = config.get("refine_small_fuel", False)
+        from .fuel_groups import supports_refinement
+        if type(self.refine_small_fuel) is not bool or (self.refine_small_fuel and not supports_refinement(config)):
+            raise ValueError("refine_small_fuel requires a grouped single-class raw FUEL detector")
+        if type(self.check_fuel_shape) is not bool or (self.check_fuel_shape and not supports_refinement(config)):
+            raise ValueError("check_fuel_shape requires a grouped single-class raw FUEL detector")
+        self._native_decode = None
         self.last_timings = {}
         if calibration is not None:
             try:
@@ -379,6 +393,14 @@ class ObjectPipeline:
             if self.backend == "tensorrt":
                 from .tensorrt_backend import TensorRTEngine
 
+                if (self.task == "detect" and self.output_format == "yolov8_raw"
+                        and len(self.labels) == 1 and self.allowed_class_ids is None):
+                    try:
+                        from ._fuel_decode import decode as native_decode
+                    except ImportError:
+                        pass  # Portable NumPy decoder, including on a clean install.
+                    else:
+                        self._native_decode = native_decode
                 self._model = TensorRTEngine(path, len(self.labels), output_format=self.output_format, task=self.task)
                 expected = (1, 3, self.input_size[1], self.input_size[0])
                 if self._model.input_shape != expected:
@@ -401,6 +423,8 @@ class ObjectPipeline:
                         probe = np.random.default_rng(1086).integers(0, 256, shape, dtype=np.uint8)
                         padded, self._cuda_transform = letterbox(probe, self.input_size)
                         self._model.prepare_cuda_preprocess(probe, self._rgb_packer.pack(padded))
+                        if self.refine_small_fuel:
+                            self._model.prepare_cuda_tiles(padded, self._rgb_packer.pack(padded))
                 except Exception:
                     self._model.close()
                     raise
@@ -428,6 +452,7 @@ class ObjectPipeline:
         height, width = frame_bgr.shape[:2]
         if self._calibration is not None and self._calibration[2] != (width, height):
             raise ValueError(f"Frame is {width}x{height}, but object calibration is {self._calibration[2]}; recalibrate at capture resolution.")
+        grouped_in_decoder = False
         if self.backend == "contour":
             detections = self._process_contour(frame_bgr)
         elif self.backend == "hsv":
@@ -439,7 +464,24 @@ class ObjectPipeline:
                 padded, transform = letterbox(frame_bgr, self.input_size)
                 self._rgb_packer.pack(padded)
             prepared = time.perf_counter()
-            def decode(outputs):
+            crops = []
+            def decode(outputs, mapping=transform):
+                nonlocal grouped_in_decoder
+                if self.refine_small_fuel and mapping is transform:
+                    from .fuel_refine import regions
+                    if isinstance(outputs, np.ndarray) and outputs.shape[:2] == (1, 5) and outputs.ndim == 3:
+                        crops.extend(regions(outputs, mapping, frame_bgr))
+                check = None
+                if self.check_fuel_shape:
+                    check = np.ascontiguousarray(frame_bgr if mapping is transform else view)
+                if (self._native_decode is not None and outputs.dtype == np.float32
+                        and outputs.flags.c_contiguous and outputs.flags.aligned):
+                    grouped_in_decoder = self.group_fuel and self.labels == ["fuel"]
+                    return self._native_decode(outputs, self.labels[0], mapping.original_width,
+                                               mapping.original_height, mapping.scale_x, mapping.scale_y,
+                                               mapping.pad_left, mapping.pad_top, self.confidence_threshold,
+                                               self.iou_threshold, grouped_in_decoder,
+                                               *(() if check is None else (check,)))
                 if self.task == "segment":
                     if not isinstance(outputs, (tuple, list)) or len(outputs) != 2:
                         raise ValueError("Segmentation needs detection and prototype outputs.")
@@ -451,11 +493,15 @@ class ObjectPipeline:
                     output, proto = predictions[0], prototypes[0]
                 else:
                     output, proto = outputs, None
-                return decode_yolo_output(output, self.labels, transform, self.confidence_threshold,
-                                          self.iou_threshold, self.max_detections, output_format=self.output_format,
+                hits = decode_yolo_output(output, self.labels, mapping, self.confidence_threshold,
+                                          self.iou_threshold, output_format=self.output_format,
                                           prototypes=proto, max_masks=self.max_masks,
                                           max_contour_points=self.max_contour_points,
                                           mask_threshold=self.mask_threshold, allowed_class_ids=self.allowed_class_ids)
+                if check is not None:
+                    from .fuel_groups import plausible_fuel
+                    hits = [d for d in hits if plausible_fuel(check, d["bbox_xyxy"])]
+                return hits
             if self.backend == "tensorrt":
                 # Decode while the engine lock protects its reusable pinned outputs.
                 if preprocess:
@@ -474,6 +520,36 @@ class ObjectPipeline:
                 self.last_timings = {"preprocess_ms": (prepared - started) * 1000,
                                      "inference_ms": (inferred - prepared) * 1000,
                                      "decode_ms": (time.perf_counter() - inferred) * 1000}
+        if self.group_fuel and not grouped_in_decoder and len(detections) > 1:
+            from .fuel_groups import group_fuel
+            detections = group_fuel(detections, width, height)
+        if self.refine_small_fuel:
+            self.last_timings.update(refine_regions=0, refine_ms=0., extra_fuel=0)
+            if crops:
+                from .fuel_refine import pack, merge
+                from .fuel_groups import group_fuel
+                tick = time.perf_counter()
+                view, tiles = pack(frame_bgr, crops, transform)
+                if tiles:
+                    # The full-frame decoder has returned and released the CUDA
+                    # lock. The second pass can reuse this engine and tensor.
+                    w, h = self.input_size
+                    identity = LetterboxTransform(w, h, 1., 1., 0, 0, w, h)
+                    if not preprocess:
+                        self._rgb_packer.pack(view)
+                    if self.backend == "tensorrt":
+                        zoomed = self._model.infer(view if preprocess else self._tensor,
+                                                   decoder=lambda x: decode(x, identity), preprocess=preprocess)
+                    else:
+                        self._model.setInput(self._tensor)
+                        zoomed = decode(self._model.forward(), identity)
+                    if not grouped_in_decoder:
+                        zoomed = group_fuel(zoomed, w, h)
+                    before = sum(d.get("ball_count", 1) for d in detections)
+                    detections = merge(detections, tiles, zoomed, transform)
+                    delta = sum(d.get("ball_count", 1) for d in detections) - before
+                    self.last_timings.update(refine_regions=len(tiles), extra_fuel=delta)
+                self.last_timings["refine_ms"] = (time.perf_counter()-tick)*1000
         if self._calibration is not None and detections:
             matrix, distortion, _size = self._calibration
             centers = np.asarray([detection["center"] for detection in detections], dtype=np.float64).reshape(-1, 1, 2)
@@ -508,7 +584,7 @@ class ObjectPipeline:
             result["confidence_kind"] = "shape_circularity"
             detections.append(result)
         detections.sort(key=lambda detection: detection["area_fraction"], reverse=True)
-        return detections[:self.max_detections]
+        return detections
 
     def _process_hsv(self, frame_bgr: np.ndarray) -> list[dict]:
         hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
@@ -536,7 +612,7 @@ class ObjectPipeline:
                 result["confidence_kind"] = "color_fill_fraction"
                 detections.append(result)
         detections.sort(key=lambda detection: detection["area_fraction"], reverse=True)
-        return detections[:self.max_detections]
+        return detections
 
     def _round_peaks(self, mask):
         # Separate touching yellow discs by peaks of the inscribed radius. A plain
@@ -546,9 +622,7 @@ class ObjectPipeline:
         min_radius = max(3., math.sqrt(self.min_area_px / math.pi))
         peaks = ((distance >= min_radius) & (distance == cv2.dilate(
             distance, np.ones((7, 7), np.uint8)))).astype(np.uint8)
-        count, _, stats, centers = cv2.connectedComponentsWithStats(peaks)
-        if count > 512:
-            return []
+        _, _, stats, centers = cv2.connectedComponentsWithStats(peaks)
         candidates = []
         for stats_row, (u, v) in zip(stats[1:], centers[1:]):
             radius = float(distance[round(v), round(u)])
@@ -556,9 +630,13 @@ class ObjectPipeline:
                     or max(stats_row[2:4]) > radius):
                 continue
             candidates.append((radius, float(u), float(v)))
-        kept, detections = [], []
+        # Only previously accepted discs that cover this grid cell enlarged
+        # by the new radius can suppress a peak. Process large peaks first.
+        grid, detections = {}, []
+        cell = max(8., min_radius * 2)
         for radius, x, y in sorted(candidates, reverse=True):
-            if any(math.hypot(x-u,y-v) < .80*(r+radius) for r,u,v in kept):
+            nearby = grid.get((int(x//cell), int(y//cell)), ())
+            if any(math.hypot(x-u,y-v) < .80*(r+radius) for r,u,v in nearby):
                 continue
             x0, y0 = max(0, round(x-radius)), max(0, round(y-radius))
             x1, y1 = min(w, round(x+radius)), min(h, round(y+radius))
@@ -570,9 +648,10 @@ class ObjectPipeline:
             item = _detection(0, self.label, fill, [x0,y0,x1,y1], w,h)
             item["confidence_kind"] = "color_fill_fraction"
             detections.append(item)
-            kept.append((radius,x,y))
-            if len(kept) >= self.max_detections:
-                break
+            reach = 1.60 * radius  # Every later radius is <= this one.
+            for col in range(int((x-reach)//cell), int((x+reach)//cell)+1):
+                for row in range(int((y-reach)//cell), int((y+reach)//cell)+1):
+                    grid.setdefault((col, row), []).append((radius, x, y))
         return detections
 
     def close(self) -> None:

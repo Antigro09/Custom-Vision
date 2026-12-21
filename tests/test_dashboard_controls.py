@@ -306,6 +306,20 @@ def test_exposure_manual_startup_checks_inactive_timer_before_switching(brio_dri
     assert len(brio_driver["writes"]) == 2 and brio_driver["writes"][0] == "auto_exposure=1"
 
 
+def test_manual_exposure_survives_driver_rounding_on_reopen(monkeypatch):
+    calls = []
+
+    def driver(source, values):
+        calls.append(dict(values))
+        key = "exposure_time_absolute"
+        return dict(values, exposure_time_absolute=(values[key]//5 + 1)*5)
+    monkeypatch.setattr(controls, "apply_controls", driver)
+    saved = {"auto_exposure": 1, "exposure_time_absolute": 55, "exposure_dynamic_framerate": 0}
+    for _ in range(2):
+        assert controls.restore_controls(2, saved) == saved
+    assert calls == [saved, {"exposure_time_absolute": 50}]*2
+
+
 def test_exposure_rejects_bad_ticks_before_any_write(brio_control, brio_driver):
     view = brio_control.exposure("front_tags")
     assert (view["auto"], view["min"], view["max"], view["ticks"]) == (True, 5, 333, 300)
@@ -416,3 +430,102 @@ def test_by_id_discovery_ignores_broken_or_nonvideo_links(tmp_path, monkeypatch)
     import re
     monkeypatch.setattr(device, "_DEVICE", re.compile(re.escape(str(tmp_path)) + r"/video\d+"))
     assert _aliases(tmp_path) == {str(tmp_path / "video2"): [str(tmp_path / "cam"), str(tmp_path / "other")]}
+
+
+def test_manual_exposure_survives_stream_start_quantization(monkeypatch):
+    state = {"auto": False, "ticks": 60}
+    settings = {"source": 2, "fps": 30, "controls": {"auto_exposure": 1, "exposure_time_absolute": 55}}
+    writes = []
+
+    def apply(source, patch):
+        assert source == settings["source"]
+        writes.append(patch)
+        state["ticks"] = patch["exposure_time_absolute"] + 5
+        return dict(patch, exposure_time_absolute=state["ticks"])
+
+    monkeypatch.setattr(controls, "exposure_state", lambda *_: state)
+    monkeypatch.setattr(controls, "apply_controls", apply)
+    assert controls.verify_stream_exposure(settings)
+    assert [p["exposure_time_absolute"] for p in writes] == [55, 50]
+    assert state["ticks"] == 55 and not controls.verify_stream_exposure(settings)
+    state["auto"] = True
+    settings["controls"]["auto_exposure"] = 3
+    assert not controls.verify_stream_exposure(settings) and len(writes) == 2
+
+
+def test_numeric_performance_download_follows_active_window(dashboard, monkeypatch):
+    import csv
+    import io
+    import custom_vision.dashboard as module
+    now = [10.]
+    monkeypatch.setattr(module.time, "monotonic", lambda: now[0])
+    dashboard.update(payload(boot_id="a", frame_id=1, latency_ms=30.))
+    now[0] += 11
+    dashboard.update(payload(boot_id="a", frame_id=2, latency_ms=15., detector_ms=14.,
+                             valid_poses=3, detections=[{}]*3, private_note="PRIVATE"))
+    now[0] += .25
+    dashboard.update(dict(payload(boot_id="a", frame_id=4, latency_ms=6.1), pipeline="intake_objects",
+                          detections=[{}, {}], ball_count=13, cluster_count=1, dropped_frames=8,
+                          inference_timings={"cuda_preprocess":True, "inference_ms":4.8, "refine_regions":2,
+                                             "refine_ms":5.2, "extra_fuel":11},
+                          capture_decode={"decode_ms":3.2, "rejected_frames":1}))
+    raw = get(dashboard, "/api/performance.csv").decode()
+    assert "PRIVATE" not in raw
+    a, b = list(csv.DictReader(io.StringIO(raw)))
+    assert (a["frame_id"], a["age_ms"], a["valid_tag_poses"]) == ("2","250.0","3")
+    assert a["jpeg_decode_ms"] == a["gpu_step_ms"] == ""
+    assert (b["gpu_step_ms"], b["jpeg_decode_ms"], b["reader_skips_total"]) == ("4.8","3.2","8")
+    assert (b["detections"], b["fuel_members"], b["fuel_clusters"]) == ("2","13","1")
+    assert (b["jpeg_rejects_total"], b["refine_regions"], b["refine_ms"], b["extra_fuel"]) == ("1","2","5.2","11")
+    dashboard.update(payload(False))
+    assert b"front_tags" not in dashboard.performance_csv()
+    now[0] += 11
+    assert len(dashboard.performance_csv().splitlines()) == 1
+
+
+def test_cached_first_uvc_readback_does_not_hide_late_shutter_change(monkeypatch):
+    cam = {"source": 2, "fps": 30, "controls": {"auto_exposure": 1, "exposure_time_absolute": 55}}
+    states = iter([{"auto": False, "ticks": 55}, {"auto": False, "ticks": 60}])
+    writes = []
+    monkeypatch.setattr(controls, "exposure_state", lambda *_: next(states))
+    monkeypatch.setattr(controls, "restore_controls", lambda s, c: writes.append((s, c)))
+    assert controls.verify_stream_exposure(cam)
+    assert writes == [(2, cam["controls"])]
+
+
+@pytest.mark.parametrize("gain, expected", [(112,[110,112]), (2,[4,2]), (256,[254,256])])
+def test_gain_is_latched_inside_advertised_limits_before_images_publish(monkeypatch, gain, expected):
+    writes = []
+    def run(source, action, *values):
+        assert source == "/dev/video2"
+        if action == "--list-ctrls-menus":
+            return f"gain 0x00980913 (int) : min=2 max=256 step=2 default=64 value={gain}"
+        assert action == "--set-ctrl"
+        writes.append(int(values[0].split("=")[1]))
+        return ""
+    monkeypatch.setattr(controls, "_run", run)
+    monkeypatch.setattr(controls, "exposure_state", lambda *_: dict(auto=False, ticks=55))
+    camera = {"source": 2, "fps":30, "controls": {"auto_exposure":1, "exposure_time_absolute":55, "gain":gain}}
+    assert controls.verify_stream_exposure(camera)
+    assert writes == expected
+    writes.clear()
+    camera["controls"]["auto_exposure"] = 3
+    assert not controls.verify_stream_exposure(camera)
+    assert not writes
+    with pytest.raises(ValueError):
+        controls.latch_manual_gain(2, 113)
+    assert not writes
+
+
+def test_failed_gain_step_still_restores_saved_value(monkeypatch):
+    writes = []
+    def run(source, action, *values):
+        if action == "--list-ctrls-menus":
+            return "gain 0x00980913 (int) : min=0 max=255 step=1 default=64 value=112"
+        writes.append(values[0])
+        if values[0] == "gain=111":
+            raise RuntimeError("camera refused gain")
+    monkeypatch.setattr(controls, "_run", run)
+    with pytest.raises(RuntimeError, match="refused"):
+        controls.latch_manual_gain(2,112)
+    assert writes == ["gain=111","gain=112"]

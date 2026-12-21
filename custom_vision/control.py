@@ -95,6 +95,9 @@ class RuntimeController:
                 prior[state["time_key"]] = state["ticks"]
             try:
                 apply_controls(path, update)
+                if state["auto"] and not change["auto"] and "gain" in camera["controls"]:
+                    from .device_controls import latch_manual_gain
+                    latch_manual_gain(path, camera["controls"]["gain"])
                 actual = exposure_state(path, camera["fps"])
                 if not actual or actual["auto"] != change["auto"]:
                     raise RuntimeError("Camera did not accept the exposure mode")

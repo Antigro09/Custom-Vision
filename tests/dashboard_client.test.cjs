@@ -113,6 +113,7 @@ test('object settings round trip neural model fields and explicit unmeasured geo
   assert.deepEqual(Array.from(p.settings.input_size), [640, 384]);
   assert.deepEqual(Array.from(p.settings.labels), ['piece', 'other', 'third']);
   assert.equal(p.settings.iou_threshold, .5);
+  assert.equal(p.settings.max_detections, undefined);
   assert.equal(p.settings.confidence_threshold, .42);
   assert.equal(p.geometry.target_height_m, null);
   assert.equal(p.geometry.anchor, 'mask_centroid');
@@ -343,4 +344,64 @@ test('a by-id camera keeps exposure and modes when its video number changes', ()
   assert.equal(h.run(`deviceForSource('/dev/v4l/by-id/example-video-index0').source`), '/dev/video4');
   assert.equal(h.run('deviceForSource(4).modes[0].height'), 720);
   assert.equal(h.run('deviceForSource(0)'), undefined);
+});
+
+test('two live views count members, clear stale photos and hide a shared source', () => {
+  const h = harness();
+  h.run(`state.config.pipelines[0].camera = {source:0};
+    state.config.pipelines.push({type:'object', name:'fuel', camera:{source:2}, settings:{}});
+    state.status.fuel = {connected:true, fps:29.9, latency_ms:7, ball_count:22, cluster_count:2,
+      detections:[12,6,1,1,1,1].map(n => ({label:'fuel',ball_count:n}))};
+    updatePair();`);
+  assert.equal(h.run("pairView.name"), "fuel");
+  assert.equal(h.elements.get('pair-count').textContent, '22 balls · 2 clusters · 4 singles');
+  assert.equal(h.run("countText({ball_count:1,detections:[{label:'fuel'}]})"),'1 ball');
+  const epoch = h.run('pairView.epoch');
+  h.run("pairView.url = 'blob:old'; state.status.fuel.connected = false; updatePair()");
+  assert.ok(h.run("pairView.epoch") > epoch);
+  assert.equal(h.run("pairView.url"), null);
+  assert.equal(h.elements.get('pair-count').textContent, 'No current frame');
+  h.run("$('pair-toggle').onclick()");
+  assert.ok(h.elements.get('pair-card').hidden);
+  h.run("$('pair-toggle').onclick(); state.selected = 'fuel'; updatePair()");
+  assert.equal(h.run('pairView.name'), 'front_tags');
+  h.run("state.config.pipelines[1].camera.source = 0; updatePair()");
+  assert.ok(h.elements.get('pair-toggle').hidden && h.elements.get('pair-card').hidden);
+});
+
+
+test('hidden dashboards suspend status requests and resume one poll on visibility', async () => {
+  const h=harness(), requests=[], pending=[];
+  h.context.setTimeout=(task,ms)=>pending.push([task,ms]);
+  h.context.fetch=async url=>{ requests.push(url); return response(200, {}); };
+  await h.run('pollStatus()');
+  assert.deepEqual(requests, []);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0][1], 500);
+  h.context.document.hidden=false;
+  await pending.shift()[0]();
+  assert.deepEqual(requests, ['/api/status']);
+  assert.equal(pending.length, 1);
+});
+
+
+test('distant pile recheck survives saves only on grouped pixel FUEL models', () => {
+  const h=harness();
+  h.run(`state.config.pipelines.push({name:'fuel', type:'object', camera:{source:1,width:1280,height:720,fps:30,fourcc:'MJPG'},
+    settings:{backend:'tensorrt', labels:['fuel'],task:'detect',output_format:'yolov8_raw',
+      input_size:[512,320],group_fuel:true,refine_small_fuel:true,check_fuel_shape:true,model_path:'/fuel.engine'}});
+    state.selected='fuel'; populatePipeline(); $('capture-mode').value='0';`);
+  const settings=()=>h.run("collectSettings().pipelines[1].settings");
+  assert.equal(settings().refine_small_fuel, true);
+  assert.equal(settings().check_fuel_shape, true);
+  assert.equal(h.elements.get('object-refine-fuel').disabled,false);
+  h.run("$('object-target-height').value='0'");
+  assert.equal(settings().refine_small_fuel,undefined);
+  assert.equal(settings().check_fuel_shape,undefined);
+  h.run("$('object-target-height').value='';$('object-group-fuel').checked=false;");
+  assert.equal(settings().refine_small_fuel,undefined);
+  h.run("$('object-group-fuel').checked=true;$('object-labels').value='robot';");
+  assert.equal(settings().refine_small_fuel,undefined);
+  h.run("$('object-labels').value='fuel';$('object-refine-fuel').checked=false;");
+  assert.equal(settings().refine_small_fuel,undefined);
 });

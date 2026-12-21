@@ -28,8 +28,8 @@ def wire_packet(payload):
         return wire_values(payload)
     objects=payload['objects']
     targets=objects.get('targets',[])
-    ids=[target['track_id'] for target in targets]
-    if len(ids)!=len(set(ids)):
+    ids={target['track_id'] for target in targets}
+    if len(ids)!=len(targets):
         raise ValueError('objects.targets must have unique local track IDs')
     selected_id=objects.get('selected_track_id')
     if selected_id is not None and selected_id not in ids:
@@ -42,6 +42,8 @@ def wire_packet(payload):
         for detection in payload['detections']:
             target=detection.get('robot_relative')
             if isinstance(target,dict) and target.get('valid'):
+                if detection.get('ball_count', 1) != 1:
+                    raise ValueError('FUEL image groups cannot carry a metric track')
                 if target['track_id'] not in ids:
                     raise ValueError('robot_relative reference must resolve in objects.targets')
                 detection=dict(detection,robot_relative={'valid':True,'track_id':target['track_id']})

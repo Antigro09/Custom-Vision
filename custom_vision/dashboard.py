@@ -112,6 +112,9 @@ class Dashboard:
                         with owner.lock:
                             data = dict(owner.results)
                         self.send_json(data)
+                    elif path == "/api/performance.csv":
+                        self.send_body(200, owner.performance_csv(), "text/csv; charset=utf-8",
+                                       "1086-vision-performance.csv")
                     elif path == "/api/field-view":
                         self.send_json(owner.field_view(include_timings=target.query == 'timings=1'))
                     elif path.startswith("/api/calibration/"):
@@ -414,6 +417,28 @@ class Dashboard:
             view["timings"] = {k: _timing_window(samples, now) for k, samples in windows.items()}
         return view
 
+    def performance_csv(self):
+        """Numeric history only. Snapshot references briefly and format outside the lock."""
+        import csv
+        import io
+        with self.lock:
+            now = time.monotonic()
+            windows = {name: tuple(rows) for name, rows in self._timings.items()}
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(("pipeline", "age_ms", "latency_ms", "reader_skips_total", "frame_id",
+                         "processed_fps", "detector_ms", "gpu_step_ms", "jpeg_decode_ms",
+                         "detections", "valid_tag_poses", "fuel_members", "fuel_clusters",
+                         "jpeg_rejects_total", "refine_regions", "refine_ms", "extra_fuel"))
+        for name, rows in sorted(windows.items()):
+            # Spreadsheet clients must never evaluate a user-supplied camera name.
+            label = name if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", name) else "'" + name
+            for stamp, *metrics in rows:
+                if now - stamp <= 10:
+                    values = (v if type(v) in (int, float) and math.isfinite(v) else None for v in metrics)
+                    writer.writerow((label, round((now - stamp) * 1000, 3), *values))
+        return output.getvalue().encode("utf-8")
+
     def update(self, payload, frame=None):
         """O(1) handoff; caller must never mutate payload/frame after this call."""
         name = payload["pipeline"]
@@ -426,7 +451,16 @@ class Dashboard:
             self._received_at[name] = time.monotonic()
             value = payload.get("latency_ms")
             if payload.get("connected") and isinstance(value, (int, float)) and math.isfinite(value) and value >= 0:
-                self._timings[name].append((self._received_at[name], value, payload.get("dropped_frames", 0)))
+                engine = payload.get("inference_timings") or {}
+                capture = payload.get("capture_decode") or {}
+                self._timings[name].append((
+                    self._received_at[name], value, payload.get("dropped_frames", 0),
+                    payload.get("frame_id"), payload.get("fps"), payload.get("detector_ms"),
+                    engine.get("inference_ms") if engine.get("cuda_preprocess") else None,
+                    capture.get("decode_ms"), len(payload.get("detections") or ()),
+                    payload.get("valid_poses"), payload.get("ball_count"), payload.get("cluster_count"),
+                    capture.get("rejected_frames"), engine.get("refine_regions"),
+                    engine.get("refine_ms"), engine.get("extra_fuel")))
             if not payload.get("connected", False):
                 self._timings.pop(name, None)
                 self._epochs[name] += 1
@@ -441,7 +475,12 @@ class Dashboard:
         with self.condition:
             if not self.results.get(name, {}).get("connected"):
                 return None
-            self._viewers[name] = time.monotonic()
+            now = time.monotonic()
+            if now - self._viewers.get(name, -100) >= 2:
+                # Returning from a background tab must not replay a stale
+                # camera image from the previous preview session.
+                self.images.pop(name, None)
+            self._viewers[name] = now
             self.condition.notify_all()
             # Waiting on first preview happens only in this HTTP request. This
             # preserves immediate /frame requests without stalling inference.

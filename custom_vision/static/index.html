@@ -17,7 +17,7 @@
 <section class="page-heading"><div><div class="eyebrow">TEAM 1086 / VISION CONTROL</div><h1 id="pipeline-title">Camera setup</h1><p id="pipeline-description">Connect a camera to inspect modes and controls.</p></div><label class="toggle"><input id="pipeline-enabled" type="checkbox"> Pipeline enabled</label></section>
 <div id="notice" role="status" aria-live="polite" hidden></div>
 <div id="live" class="overview">
-<section class="preview-card"><div class="card-heading"><h2>Live preview</h2><span id="preview-label" class="badge">Waiting for camera</span></div><div class="preview-stage"><img id="preview-image" alt="Camera preview with AprilTag overlays" hidden><div id="preview-empty"><span class="viewfinder">⌗</span><strong>No current frame</strong><p>Frames appear when the selected camera is connected and enabled.</p></div></div><div class="preview-foot"><span id="frame-label">No frame received</span><span id="preview-rate">Preview</span></div>
+<section class="preview-card"><div class="card-heading"><h2 id="preview-title">Live preview</h2><button type="button" class="quiet" id="pair-toggle" hidden>Both cameras</button><span id="preview-label" class="badge">Waiting for camera</span></div><div class="preview-stage"><img id="preview-image" alt="Camera preview with AprilTag overlays" hidden><div id="preview-empty"><span class="viewfinder">⌗</span><strong>No current frame</strong><p>Frames appear when the selected camera is connected and enabled.</p></div></div><div class="preview-foot"><span id="frame-label">No frame received</span><span id="preview-rate">Preview</span></div>
 <div id="exposure-panel" hidden>
   <div class="exposure-head">
     <label class="auto-toggle"><input type="checkbox" role="switch" id="exposure-auto" disabled>Auto exposure</label>
@@ -29,8 +29,14 @@
   </div>
   <div class="exposure-foot"><span id="exposure-limits"></span><span id="exposure-message" role="status"></span></div>
 </div></section>
+<section id="pair-card" class="preview-card" hidden>
+  <div class="card-heading"><h2 id="pair-title">Second camera</h2><span class="badge" id="pair-health">Waiting</span></div>
+  <div class="preview-stage"><img id="pair-image" alt="Second camera with detection overlays" hidden><div id="pair-empty">Waiting for camera</div></div>
+  <div class="preview-foot"><span id="pair-count"></span><span id="pair-rate"></span></div>
+  <p class="hint">Select this pipeline in the sidebar to adjust its exposure and settings.</p>
+</section>
 <section class="telemetry"><div class="card-heading"><h2>Pipeline health</h2><span id="backend-label" class="badge">—</span></div><div class="metric"><span>Latest frame · processing latency</span><strong id="latency">—<small> ms</small></strong></div><div class="metric-row"><div><span id="target-count-label">Visible tags</span><strong id="target-count">0</strong></div><div><span>Processed FPS</span><strong id="processing-fps">—</strong></div></div><div class="health-detail" id="timing-window" hidden>
-  <span id="timing-label">Recent frames</span>
+  <div class="timing-actions"><span id="timing-label">Recent frames</span><a href="/api/performance.csv" download title="Frame times and counts for every active camera, without images">Download last 10 s</a></div>
   <div class="timing-numbers">
     <div><b id="timing-median">—</b><span>Median</span></div>
     <div title="95% of frames took this long or less"><b id="timing-p95">—</b><span>95th %</span></div>
@@ -51,9 +57,16 @@
 </details></section>
 <section class="panel" id="object-panel" hidden>
 <div class="card-heading"><h2><span class="section-number">02</span>Objects</h2><span class="subtle">Model or candidate baseline</span></div>
-<div class="two-col"><label>Detector backend<select id="object-backend"><option value="tensorrt">TensorRT · GPU model</option><option value="opencv_onnx">OpenCV ONNX · CPU model</option><option value="contour">Contour · shape candidates</option><option value="hsv">HSV · color candidates</option></select></label><label>Maximum detections<input id="object-limit" type="number" min="1" max="32" step="1" required></label></div>
+<div class="two-col"><label>Detector backend<select id="object-backend"><option value="tensorrt">TensorRT · GPU model</option><option value="opencv_onnx">OpenCV ONNX · CPU model</option><option value="contour">Contour · shape candidates</option><option value="hsv">HSV · color candidates</option></select></label><label>Duplicate overlap (IoU)<input id="object-iou" type="number" min="0" max="1" step="0.01" required></label></div>
 <p class="hint" id="object-backend-note"></p>
-<div id="object-neural-settings"><div class="two-col"><label>Model task<select id="object-task"><option value="detect">Detection · boxes</option><option value="segment">Segmentation · boxes + masks</option></select></label><label>Exported output format<select id="object-format"><option value="yolov8_raw">YOLOv8 / YOLO11 raw</option><option value="yolo26_end2end">YOLO26 end-to-end</option></select></label></div>
+<label class="check"><input type="checkbox" id="object-group-fuel"> Group nearby FUEL balls</label>
+<label class="check"><input type="checkbox" id="object-check-fuel"> Check yellow fill and shape</label>
+<p class="hint">Filters thin strokes and numbers in color images. Turn off to check shadowed or partially hidden balls.</p>
+<label class="check"><input type="checkbox" id="object-refine-fuel"> Recheck distant piles</label>
+<p class="hint">The raw FUEL model can take one extra look at small groups in a 2D image. Several regions share that pass. This adds processing time on distant scenes.</p>
+<p class="hint">One box per cluster with a count. Isolated balls keep their own boxes. Depth and measured positions still use individual balls.</p>
+<p class="hint">All qualifying detections are returned. Raw YOLO suppresses duplicate boxes above the overlap threshold.</p>
+<div id="object-neural-settings"><div class="two-col"><label>Model task<select id="object-task"><option value="detect">Detection · boxes</option><option value="segment">Segmentation · boxes + masks</option></select></label><label>Exported output format<select id="object-format"><option value="yolov8_raw">YOLO raw · all candidates</option><option value="yolo26_end2end">YOLO26 end-to-end</option></select></label></div>
 <label>Existing model path on Jetson<input id="object-model" autocomplete="off" placeholder="/absolute/path/to/model.engine" required></label>
 <label>Labels in training class order<textarea id="object-labels" rows="3" placeholder="One label per line, or comma separated" required></textarea></label>
 <div class="triple"><label>Input width (px)<input id="object-width" type="number" min="32" max="4096" step="1" required></label><label>Input height (px)<input id="object-height" type="number" min="32" max="4096" step="1" required></label><label>Confidence threshold<input id="object-confidence" type="number" min="0" max="1" step="0.01" required></label></div>

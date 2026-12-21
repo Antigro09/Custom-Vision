@@ -166,3 +166,15 @@ def test_concurrent_depth_is_joined_for_this_pair_only(monkeypatch):
     runtime.camera_worker(next(iter(runtime.groups.values())))
     assert published[0]['_pickup']['depth']==(BLOCKED,[])
     assert published[0]['objects']['valid']
+
+
+def test_compact_frame_preserves_hundred_pixel_and_stereo_targets():
+    data = payload()
+    assert len(data['objects']['targets']) == 1
+    target = data['objects']['targets'][0]
+    data['objects']['targets'] = [dict(target, track_id=i+1) for i in range(100)]
+    data['detections'] = [dict(label="fuel", bbox_xyxy=[i,20,i+8,28], confidence=.85) for i in range(100)]
+    frame = compact_frame(data, dict(PICKUP, revision=17))
+    assert frame[10:13] == [100, 100, 0]
+    assert len(frame) == 13 + 100*(5+7)
+    assert frame[-7] == 100

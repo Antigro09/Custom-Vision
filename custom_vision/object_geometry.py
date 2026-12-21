@@ -24,7 +24,7 @@ _DEFAULTS = {
     "pitch_std_deg": 0.5, "mount_xy_std_m": 0.01,
     "tracking_gate_m": 0.30, "tracking_ttl_s": 0.15,
     "selection_hysteresis_m": 0.20, "intake_offset_m": [0.0, 0.0],
-    "approach_standoff_m": 0.10, "reject_clipped_boxes": True, "max_targets": 100,
+    "approach_standoff_m": 0.10, "reject_clipped_boxes": True, "max_targets": None,
 }
 
 
@@ -71,9 +71,11 @@ def validate_geometry_settings(settings: dict | None) -> dict:
     result["intake_offset_m"] = [_finite(v, "intake_offset_m", -3, 3) for v in offset]
     if not isinstance(result["reject_clipped_boxes"], bool):
         raise ValueError("geometry.reject_clipped_boxes must be boolean")
-    count = result["max_targets"]
-    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 256:
-        raise ValueError("geometry.max_targets must be an integer in [1, 256]")
+    # Retired profile option. Expire tracks by age and project all qualified
+    # boxes, including frames from previously saved dashboard configurations.
+    legacy = result.pop("max_targets")
+    if legacy is not None and (type(legacy) is not int or legacy < 1):
+        raise ValueError("Invalid legacy geometry.max_targets")
     return result
 
 
@@ -321,25 +323,25 @@ class ObjectGeometry:
     def _associate(self, targets, capture_s):
         ttl = self.settings["tracking_ttl_s"]
         self._tracks = {key: t for key, t in self._tracks.items() if 0 <= capture_s - t.observed_s <= ttl}
-        # Keep association work bounded even if each frame introduces new IDs.
-        limit = 2 * self.settings["max_targets"]
-        if len(self._tracks) > limit:
-            recent = sorted(self._tracks.values(), key=lambda t: (-t.observed_s, -t.track_id))[:limit]
-            self._tracks = {t.track_id: t for t in recent}
-        # These are two-scalar distances, not large linear-algebra operations.
-        # Group classes once and avoid allocating a NumPy array for every edge.
-        tracks_by_class = {}
-        for track_id, track in self._tracks.items():
-            tracks_by_class.setdefault(track.class_key, []).append(
-                (track_id, float(track.xy[0]), float(track.xy[1])))
-        edges = []
+        # A pair within one association gate must share a grid cell or touch
+        # a neighboring one. This avoids a full cross product for spread balls.
         gate = self.settings["tracking_gate_m"]
+        cells = {}
+        for track_id, track in self._tracks.items():
+            x, y = map(float, track.xy)
+            key = (track.class_key, math.floor(x/gate), math.floor(y/gate))
+            cells.setdefault(key, []).append((track_id, x, y))
+        edges = []
         for index, target in enumerate(targets):
             x, y = map(float, target["translation_m"][:2])
-            for track_id, tx, ty in tracks_by_class.get((target["class_id"], target["label"]), ()):
-                distance = math.hypot(x - tx, y - ty)
-                if distance <= gate:
-                    edges.append((distance, track_id, index))
+            cls = (target["class_id"], target["label"])
+            ix, iy = math.floor(x/gate), math.floor(y/gate)
+            for col in range(ix-1, ix+2):
+                for row in range(iy-1, iy+2):
+                    for track_id, tx, ty in cells.get((cls, col, row), ()):
+                        distance = math.hypot(x - tx, y - ty)
+                        if distance <= gate:
+                            edges.append((distance, track_id, index))
         # Sorting the geometric edges makes associations independent of detector
         # confidence/order, except intrinsically ambiguous co-located detections.
         assigned, consumed = {}, set()
@@ -364,9 +366,6 @@ class ObjectGeometry:
                           capture_monotonic_us=int(capture_s * 1e6),
                           track_observations=track.observations,
                           track_age_ms=(capture_s - track.first_observed_s) * 1000.)
-        if len(self._tracks) > limit:
-            recent = sorted(self._tracks.values(), key=lambda t: (-t.observed_s, -t.track_id))[:limit]
-            self._tracks = {t.track_id: t for t in recent}
         # IDs can survive a brief miss, but a missed track is NEVER published or
         # selected. No camera-relative history masquerades as a stationary map.
         if not targets:
@@ -401,10 +400,10 @@ class ObjectGeometry:
             anchors, indices = [], []
             for index, detection in enumerate(result):
                 reason = problem
+                if detection.get("ball_count", 1) > 1:
+                    reason = "image_cluster_has_no_metric_anchor"
                 if reason is None and self._class_key(detection) is None:
                     reason = "missing_or_invalid_class_identity"
-                if reason is None and len(anchors) >= self.settings["max_targets"]:
-                    reason = "target_limit_exceeded"
                 anchor = None
                 if reason is None:
                     anchor, reason = self._anchor(detection, image_shape)

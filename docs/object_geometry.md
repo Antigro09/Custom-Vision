@@ -66,7 +66,6 @@ geometry:
   mount_xy_std_m: 0.01
   max_position_std_m: 0.30
   reject_clipped_boxes: true
-  max_targets: 100
   tracking_gate_m: 0.30
   tracking_ttl_s: 0.15
   selection_hysteresis_m: 0.20
@@ -93,8 +92,10 @@ errors; validate its estimates against measured floor coordinates.
 ## Fresh targets and tracking
 
 Tracking associates only matching `(class_id, label)` detections inside a bounded
-XY distance gate. It remembers IDs for at most `tracking_ttl_s`; at most twice
-`max_targets` tracks are retained, keeping work bounded. Detection order changes
+XY distance gate. It remembers IDs for at most `tracking_ttl_s`. A spatial grid
+avoids comparing every pair. The legacy `max_targets` setting is ignored.
+Range-qualified detections retain individual boxes, even when the dashboard
+groups their preview. Detection order changes
 do not change a clear nearest association. Closely crossing, indistinguishable
 objects can exchange IDs. IDs are local to a pipeline/runtime boot and must be
 used together with the runtime's boot ID.

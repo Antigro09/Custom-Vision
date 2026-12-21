@@ -23,7 +23,8 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def stage(out):
+def stage(out, model_dir=Path("models/fuel-512-full")):
+    source_model = (ROOT / model_dir).relative_to(ROOT)
     def copy(relative, dest_name=None):
         src = ROOT/relative
         if not src.is_file() or src.is_symlink() or not src.resolve().is_relative_to(ROOT):
@@ -40,6 +41,9 @@ def stage(out):
             copy(src.relative_to(ROOT))
     for path in ("config/jetson-brio.yaml", "config/jetson-track.yaml", "config/jetson-track-trt.yaml", "config/jetson-stereo.yaml",
                  "native/tag_workers.c", "native/recover_tag36h11.h", "native/cpu_tag_pose.hpp", "native/pose_batch.cpp", "scripts/build_pose_batch.sh",
+                 "native/mjpeg_decode.cpp", "scripts/build_mjpeg_decode.sh",
+                 "native/fuel_decode.cpp", "scripts/build_fuel_decode.sh", "scripts/benchmark_clusters.py", "scripts/benchmark_fuel_groups.py",
+                 "scripts/benchmark_fuel_checks.py",
                  "native/cuda_preprocess.cu", "native/APRILTAG_LICENSE.txt", "scripts/build_cuda_preprocess.sh", "scripts/build_pupil.sh", "scripts/optimize_pupil.py",
                  "scripts/build_engine.sh", "scripts/evaluate_fuel.py", "scripts/benchmark_objects.py", "scripts/benchmark_tags.py",
                  "scripts/screen_calibration.py", "tools/CameraTarget.swift", "tools/tag-board.html",
@@ -50,15 +54,23 @@ def stage(out):
     for launcher in ("install-desktop.sh", "launch.sh"):
         copy("deploy/jetson/" + launcher, launcher)
 
-    trained = copy(MODEL/"best.onnx")
-    info = json.loads((ROOT/MODEL/"best.json").read_text())
+    trained = copy(source_model/"best.onnx", MODEL/"best.onnx")
+    info = json.loads(copy(source_model/"best.json", MODEL/"best.json").read_text())
+    size = info["input_size"]
     if (info["onnx_sha256"] != digest(trained) or info["labels"] != ["fuel"] or info["task"] != "detect"
-            or info["input_size"] != [512,512] or info["output_format"] != "yolov8_raw"
-            or info["outputs"] != {"fuel_candidates":[1,5,256]}):
-        raise ValueError("Expected the audited single-class 512x512 export")
+            or size not in ([512, 320], [512, 512]) or info["output_format"] != "yolov8_raw"
+            or info.get("branch") != "one_to_many_full"
+            or list(info["outputs"].values()) != [[1, 5, 3360 if size[1] == 320 else 5376]]):
+        raise ValueError("Re-export a full single-class 512-wide FUEL head without TopK")
+    for profile in ("jetson-brio", "jetson-track-trt", "jetson-stereo"):
+        path = out/"config"/(profile+".yaml")
+        text = path.read_text()
+        if text.count("input_size: [512, 320]") != 1:
+            raise ValueError(f"Unexpected input configuration in {profile}")
+        path.write_text(text.replace("input_size: [512, 320]", f"input_size: {size}"))
     info["model_path"] = "best.onnx"
     (out/MODEL/"best.json").write_text(json.dumps(info,indent=2)+"\n")
-    report = json.loads(copy(MODEL/"best.evaluation.json").read_text())
+    report = json.loads(copy(source_model/"best.evaluation.json", MODEL/"best.evaluation.json").read_text())
     if report["model_sha256"] != info["onnx_sha256"] or report["threshold"] != .5:
         raise ValueError("Evaluate this model before bundling it")
     # Only the pinned, already-public validation partition is included for FP16 parity.
@@ -93,13 +105,16 @@ def stage(out):
     (out/"SHA256SUMS").write_text("".join(manifest))
 
 
-def package(output):
+def package(output, model_dir=None):
     output.mkdir(parents=True,exist_ok=True)
     archive = output/(NAME+".tar.gz")
     with tempfile.TemporaryDirectory(dir=output) as directory:
         folder = Path(directory)/NAME
         folder.mkdir()
-        stage(folder)
+        if model_dir is None:
+            stage(folder)
+        else:
+            stage(folder, model_dir)
         # Normalize the outer gzip header as well as the tar member times.
         with (folder.with_suffix(".tar.gz").open("wb") as dest,
               gzip.GzipFile(filename="", fileobj=dest, mode="wb", compresslevel=4, mtime=0) as stream,
@@ -123,4 +138,6 @@ def package(output):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--output",type=Path,default=ROOT/"build/jetson")
-    package(cli.parse_args().output)
+    cli.add_argument("--model-dir", type=Path, help="Full evaluated export directory within this project")
+    args = cli.parse_args()
+    package(args.output, args.model_dir)

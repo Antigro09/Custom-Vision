@@ -73,7 +73,7 @@ def main():
         runtime = "TensorRT on device"
         settings = {k:info[k] for k in ("labels","task","input_size","output_format")}
         detector = ObjectPipeline(dict(settings,backend="tensorrt",model_path=str(args.engine),
-                                       confidence_threshold=args.threshold,max_detections=12))
+                                       confidence_threshold=args.threshold))
         infer = detector.process
     else:
         import onnxruntime as ort
@@ -89,7 +89,7 @@ def main():
             padded,transform=letterbox(image,info['input_size'])
             outputs=session.run(None,{inp.name:packer.pack(padded)})
             return decode_yolo_output(outputs[0],info['labels'],transform,args.threshold,
-                                      max_detections=12,output_format=info['output_format'])
+                                      output_format=info['output_format'])
 
     def run(image):
         start=time.perf_counter_ns()

@@ -50,8 +50,8 @@ pipelines:
       output_format: yolov8_raw
       model_path: ../models/fuel-512/best.engine
       labels: [fuel]
-      input_size: [512, 512]
+      group_fuel: true
+      input_size: [512, 320]
       confidence_threshold: 0.50
       iou_threshold: 0.45
-      max_detections: 12
       max_masks: 1

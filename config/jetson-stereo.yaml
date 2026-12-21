@@ -45,7 +45,6 @@ pipelines:
     geometry:
       anchor: bbox_center
       target_height_m: null  # Set to expected piece center to reject off-plane clutter
-      max_targets: 12
       max_range_m: 4.0
       max_position_std_m: 0.20
       intake_offset_m: [0.0, 0.0]
@@ -55,19 +54,18 @@ pipelines:
       backend: hsv
       task: detect
       label: fuel
+      group_fuel: true
       hsv_lower: [16, 90, 75]
       hsv_upper: [40, 255, 255]
       min_area_px: 70
       morphology_kernel: 3
       split_round_blobs: true
-      max_detections: 12
       # After training replace the settings block with your validated TensorRT detector.
       # backend: tensorrt
       # task: detect
-      # output_format: yolov8_raw  # YOLO26 one-to-many TopK. Match the manifest.
+      # output_format: yolov8_raw  # Full YOLO26 single-class head. Match the manifest.
       # model_path: ../models/fuel-512/best.engine
       # labels: [fuel]
-      # input_size: [512, 512]
+      # input_size: [512, 320]
       # confidence_threshold: 0.50
-      # max_detections: 12
       # max_masks: 1

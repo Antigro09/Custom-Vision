@@ -21,7 +21,7 @@ Without an engine or checksum it labels the color-only fallback explicitly.
 Save changes in the mode you plan to use. The two tabs within a mode share
 exposure. The `brio` terminal command keeps a separate `brio-local.yaml`.
 
-The desktop installer builds three local components. The CPU detector requires
+The desktop installer builds the detector, pose solver, FUEL decoder and CUDA preprocessor. The CPU detector requires
 CMake, a C compiler and `pupil-apriltags==1.0.4.post11`. Its build checks the
 source archive and keeps the result in `build/pupil`. For an offline build set
 `PUPIL_SOURCE_ARCHIVE` to a local copy of the pinned source archive.
@@ -44,10 +44,78 @@ disable `recover_tags`, `batch_pose` and `optimized_pupil` together.
   matching intrinsics and 3D enabled. It retains both square pose solutions
   and the reprojection checks. A camera-relative pose can still be ambiguous.
 * `cuda_preprocess` uses a CUDA graph to turn 1280 × 720 or 1280 × 800 BGR into
-  the padded 512 × 512 FP32 RGB input. A deterministic image must match
+  a 512 × 320 or 512 × 512 FP32 RGB tensor. A deterministic image must match
   OpenCV at every tensor element before the camera opens. Unsupported shapes
   use standard preparation. Without nvcc, disable this option and TensorRT
   still runs on the GPU.
+
+## Two independent USB cameras
+
+For bench testing, put the calibrated Brio in the **front_tags** tab and a
+second color webcam in **intake_objects**. Both views share the same dashboard.
+**Single view** hides the second preview. **Both cameras** restores it. Select
+a tab to change that camera's settings. These webcams are independent, so no
+stereo depth or field pose is available from this arrangement.
+
+**Pipeline health → Download last 10 s** exports CSV rows from the active
+camera histories. Each row represents one processed frame. The file contains
+timing, frame IDs, counts and reader skips without images or USB identifiers.
+Use `fuel_members` for estimated balls and `detections` for returned boxes.
+`refine_regions` counts crops in the extra pass and `refine_ms` measures its
+cost. `extra_fuel` is the change in estimated members from that pass.
+`jpeg_rejects_total` counts rejected compressed frames for this reader.
+An empty cell means unavailable. A disconnect or runtime restart clears the
+affected history. The skipped-frame counter is cumulative for the current
+reader. Use differences over a continuous interval. The GPU step includes
+preparation, inference, synchronization and copies. Processing latency starts
+after USB delivery and JPEG decoding and ends before dashboard drawing and NT.
+A camera-relative tag solve says nothing about absolute field-pose accuracy.
+
+Start with a tested `config/both-trt.yaml`. Choose a stable first source on both
+tabs before splitting the profile. Use the actual second camera's V4L2 path.
+
+```bash
+ls -l /dev/v4l/by-id/
+"$JETSON_PYTHON" deploy/jetson/camera_profiles.py --second-camera /dev/video2
+./install-desktop.sh
+./launch.sh dual
+```
+
+The command creates `config/dual-trt.yaml` once and enables a **Two cameras**
+desktop shortcut. Use a by-id path instead of the example index if available.
+The second camera starts with auto exposure on and dynamic frame rate off
+where supported. Check its controls before running. For the bench screen the
+measured C310 readback was 55 ticks (5.5 ms), with manual gain 112. The Brio
+used 24 ticks (2.4 ms). Set exposure using the manual exposure panel and
+set `camera.controls.gain` only if supported. The app rechecks the
+manual shutter automatically after capture starts.
+Manual gain is latched with a temporary adjacent step before restoring
+the requested value. Retune in field lighting.
+
+For a color V4L2 MJPEG input, optional `camera.native_mjpeg: true` uses the
+Jetson's libjpeg-turbo and C++17 headers. The launcher attempts the build.
+Without the extension or raw delivery the app reports an OpenCV fallback.
+The `capture_decode` status reports decoder time and cumulative padding events
+at restart markers or a complete end of image. Other stream errors reject
+the frame. The reader retries one damaged packet with a fresh capture.
+Repeated corruption follows the normal camera recovery path. Decode time
+precedes the host processing timer.
+
+With `settings.group_fuel: true`, a pile gets one image box and a visible
+member estimate. Separate balls retain individual boxes. The full head sends
+every qualified candidate to suppression before image grouping. The native
+decoder combines nearby detections before Python allocation. Stereo, metric
+and mask pipelines keep individual observations and only group the preview.
+
+New dual profiles can enable `settings.refine_small_fuel` for the raw,
+single-class head. Small candidates may trigger one more inference with all
+suitable crops packed together. For the screen test we also enabled
+`settings.check_fuel_shape` to reject some yellow impostors. That filter
+can miss balls in unfamiliar light. Try both states using the camera and
+lighting of interest. Both controls are optional. See the two-camera
+measurements in `docs/FUEL-BENCH.md` in the source checkout.
+A new camera, changed resolution or different mounting position requires
+checking calibration again.
 
 ### Other MJPEG cameras
 
@@ -155,7 +223,7 @@ the number of expected observations when comparing runs.
 
 ## Bring-up
 
-On the Mac, rebuild with `.venv-export/bin/python deploy/jetson/package.py` from Custom-Vision. The bundled model needs the 512 export and evaluation described in the project's FUEL guide. Copy the archive and its adjacent checksum to a **new** directory on the Jetson. Use an existing JetPack environment with system site packages, OpenCV, NumPy, PyYAML, NTCore and NVIDIA's TensorRT. Keep the installed Jetson Torch and GPU libraries. If NTCore is installed only in the user site, run `./deploy/jetson/device.sh nt-local` once to reference just the matching NTCore, WPINet and WPIUtil packages. It leaves the rest of the user site disabled. No Torch import is needed for inference.
+On the Mac, rebuild with `.venv-export/bin/python deploy/jetson/package.py` from Custom-Vision. The default bundle needs the full 512 × 320 export and evaluation in `models/fuel-512-full` described in the project's FUEL guide. Copy the archive and its adjacent checksum to a **new** directory on the Jetson. Use an existing JetPack environment with system site packages, OpenCV, NumPy, PyYAML, NTCore and NVIDIA's TensorRT. Keep the installed Jetson Torch and GPU libraries. If NTCore is installed only in the user site, run `./deploy/jetson/device.sh nt-local` once to reference just the matching NTCore, WPINet and WPIUtil packages. It leaves the rest of the user site disabled. No Torch import is needed for inference.
 
 ```bash
 sha256sum -c 1086-fuel-jetson.tar.gz.sha256

@@ -65,7 +65,7 @@ def main():
     if a.frames<1 or a.warmup<1: p.error('frames and warmup must be positive')
     meta=json.loads(a.manifest.read_text())
     cfg={key:meta[key] for key in ('labels','task','input_size','output_format')}
-    cfg.update(backend='tensorrt',model_path=str(a.engine),confidence_threshold=.35,max_detections=16,max_masks=8)
+    cfg.update(backend='tensorrt',model_path=str(a.engine),confidence_threshold=.35,max_masks=8)
     cv2.setNumThreads(1)
     image=cv2.imread(str(a.image))
     if image is None: p.error('Could not read benchmark image')

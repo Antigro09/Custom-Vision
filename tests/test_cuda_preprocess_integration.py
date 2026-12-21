@@ -30,18 +30,22 @@ def test_cuda_graph_matches_raw_regular_engine_across_thread_handoff_and_shape_c
     if not (ROOT / "build/cuda_preprocess.so").is_file() or not (ROOT / "models/fuel-512/best.engine").is_file():
         pytest.skip("Build the Jetson kernel and local FUEL engine first")
     settings = load_config(config)["pipelines"][1]["settings"]
-    detector = ObjectPipeline(dict(settings, cuda_preprocess=True), camera=dict(width=1280, height=height))
+    detector = ObjectPipeline(dict(settings, cuda_preprocess=True, group_fuel=True, refine_small_fuel=True),
+                              camera=dict(width=1280, height=height))
     try:
         # The application constructs the engine on the main thread and processes
         # the shared camera on a worker. Compare every proposal, before filtering.
         with ThreadPoolExecutor(max_workers=1) as worker:
             model = detector._model
             for frame in targets(height):
-                padded, _ = letterbox(frame, (512, 512))
+                padded, _ = letterbox(frame, detector.input_size)
                 packed = detector._rgb_packer.pack(padded)
                 expected = worker.submit(model.infer, packed).result()
                 actual = worker.submit(model.infer, frame, preprocess=True).result()
                 np.testing.assert_array_equal(actual, expected)
+                # Switch to the crop graph and back on the same engine.
+                tiles = worker.submit(model.infer, padded, preprocess=True).result()
+                np.testing.assert_array_equal(tiles, expected)
             with pytest.raises(ValueError):
                 worker.submit(model.infer, frame[:20], preprocess=True).result()
             for current, active in [(frame, True), (frame[:480], False), (frame, True)]:

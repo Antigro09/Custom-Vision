@@ -22,6 +22,8 @@ final class TargetView: NSView {
     var message = "Keep all 10 × 7 squares in view. Pause briefly at each angle."
     var tags: [NSImage] = []
     var photo: NSImage?
+    var sceneFolder: String?
+    var sceneName = ""
     var count = 1
     var tagScale: CGFloat = 1
     var offset: CGFloat = 0
@@ -34,6 +36,23 @@ final class TargetView: NSView {
         let y = floor((h-7*pitch)/2*scale)/scale
         NSColor(white:0.94,alpha:1).setFill()
         bounds.fill()
+        if sceneFolder != nil, let photo = photo, tags.count >= 3 {
+            // A white quiet zone around each code, then one unannotated test
+            // image. Scale uniformly so the scene keeps its original geometry.
+            let panel = w * 0.18
+            let ratio = min(0.58*w/photo.size.width, 0.49*h/photo.size.height)
+            let pw = photo.size.width*ratio, ph = photo.size.height*ratio
+            let px = round(w * 0.69 - pw/2), py = round(h * 0.55 - ph/2)
+            NSGraphicsContext.current?.imageInterpolation = .high
+            photo.draw(in:NSRect(x:px,y:py,width:pw,height:ph))
+            NSGraphicsContext.current?.imageInterpolation = .none
+            let side = floor(min(panel*0.77,0.135*h)*scale/8)*8/scale
+            for i in 0..<3 {
+                let center = CGFloat(i-1) * 0.174*h + h*0.55
+                tags[i].draw(in:NSRect(x:round((panel-side)/2),y:round(center-side/2),width:side,height:side))
+            }
+            return
+        }
         if !tags.isEmpty {
             let spacing = floor(min(0.23*h,0.15*w)*scale/8)*8/scale
             let width = max(8, (spacing*scale*tagScale/8).rounded()*8)/scale
@@ -97,11 +116,21 @@ if CommandLine.arguments.count > 2 {
         fputs("Expected six consecutive tag PNGs. Generate them with scripts/benchmark_tags.py --export.\n", stderr)
         exit(2)
     }
-    if CommandLine.arguments.count > 3 { target.photo = NSImage(contentsOfFile:CommandLine.arguments[3]) }
+    if CommandLine.arguments.count > 3 {
+        let input = CommandLine.arguments[3]
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath:input,isDirectory:&isDir) && isDir.boolValue {
+            target.sceneFolder = input
+        } else { target.photo = NSImage(contentsOfFile:input) }
+    }
     let screen = NSScreen.main!
     let mm = CGDisplayScreenSize(CGMainDisplayID()).width
     let width = floor(min(0.23*frame.height, 0.15*frame.width)*screen.backingScaleFactor/8)*8/screen.backingScaleFactor
-    print("Black edge, estimated mm", width * mm/frame.width, "points", width)
+    if target.sceneFolder == nil {
+        print("Black edge, estimated mm", width * mm/frame.width, "points", width)
+    } else {
+        print("Cluster test. Send a PNG basename in the status file. Esc or CLOSE to exit.")
+    }
     fflush(stdout)
     target.message = "Hold the camera still and keep the whole tag in view."
 }
@@ -112,6 +141,16 @@ if CommandLine.arguments.count > 1 {
     Timer.scheduledTimer(withTimeInterval:0.2,repeats:true) { _ in
         guard let text = try? String(contentsOfFile:file, encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines) else { return }
         if text == "CLOSE" { app.terminate(nil) }
+        if let folder = target.sceneFolder {
+            guard text != target.sceneName, text.range(of:"^[a-zA-Z0-9_-]+$", options:.regularExpression) != nil,
+                  let image = NSImage(contentsOfFile:folder + "/" + text + ".png") else { return }
+            target.sceneName = text
+            target.photo = image
+            target.needsDisplay = true
+            print("scene", text)
+            fflush(stdout)
+            return
+        }
         // A line like "6 0.25 -4" keeps the same six centers while changing
         // the apparent tag size and horizontal position. 0 clears all tags.
         let fields = text.split(separator: " ")

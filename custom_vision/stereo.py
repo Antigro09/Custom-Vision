@@ -240,7 +240,7 @@ class StereoRanger:
             # A lightweight right-eye color pass, never a second neural network.
             from .objects import ObjectPipeline
             self.yellow = ObjectPipeline(dict(backend="hsv",label="fuel",min_area_px=34,
-                max_detections=32,morphology_kernel=3,split_round_blobs=True,
+                morphology_kernel=3,split_round_blobs=True,
                 hsv_lower=[16,90,75],hsv_upper=[40,255,255]))
 
     def _disparity(self, left, right, x, y, radius):
@@ -267,13 +267,15 @@ class StereoRanger:
         # Refuse ambiguous assignments in *both* directions. Never infer range from
         # diameter: it is an independent veto on a measured binocular disparity.
         eyes = self.yellow.process(pair.right)
-        if len(eyes) >= self.yellow.max_detections:
-            for _ in anchors:
-                yield None, "stereo_too_many_candidates"
-            return
         h,w = pair.left.shape[:2]
         choices = [[] for _ in anchors]
         claims = [0]*len(eyes)
+        # Matching permits at most four pixels of vertical displacement.
+        # Use adjacent row bins, then keep the exact per-box tolerance below.
+        bands = {}
+        for j, detection in enumerate(eyes):
+            band = math.floor(detection["center"][1] / 4)
+            bands.setdefault(band, []).append(j)
         for i, ((u,v), box) in enumerate(zip(anchors,boxes)):
             x0,y0,x1,y1 = box
             width, height = x1-x0, y1-y0
@@ -285,7 +287,10 @@ class StereoRanger:
                                self.yellow.hsv_lower,self.yellow.hsv_upper)
             if not .4 <= cv2.countNonZero(mask)/mask.size <= .985:
                 continue
-            for j, detection in enumerate(eyes):
+            band = math.floor(v / 4)
+            nearby = (j for k in (band-1, band, band+1) for j in bands.get(k, ()))
+            for j in nearby:
+                detection = eyes[j]
                 rx,ry = detection["center"]
                 a,b,c,d = detection["bbox_xyxy"]
                 if min(a,b,w-c,h-d)<1 or abs(v-ry)>max(1.5,min(4.,.065*width)):

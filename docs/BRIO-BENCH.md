@@ -1,5 +1,7 @@
 # Brio 101 bench results
 
+The newer [dual-camera benchmark](FUEL-BENCH.md) uses a separate camera for FUEL and a different detector export.
+
 On December 20, 2026 a Jetson Orin processed one 1280 × 720 MJPEG stream
 from a real Brio 101 at 30 Hz. Each decoded frame went to CPU AprilTags
 and GPU TensorRT FUEL detection in parallel. The camera faced an LCD

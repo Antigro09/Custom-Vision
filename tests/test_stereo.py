@@ -255,3 +255,14 @@ def test_camera_worker_detects_only_left(monkeypatch):
     assert len(seen) == 1
     np.testing.assert_array_equal(seen[0], p.left)
     assert published[0]["objects"]["valid"] and published[0]["frame_size"] == [320, 240]
+
+
+def test_many_textured_matches_have_no_row_count_limit():
+    p = pair()
+    anchors = [(x, y) for x in range(100, 260, 20) for y in range(30, 190, 20)]
+    boxes = [detection(x, y)["bbox_xyxy"] for x, y in anchors]
+    matches = list(geometry().stereo.estimates(p, anchors, boxes))
+    assert len(matches) == 64
+    for estimate, error in matches:
+        assert error is None
+        assert estimate[2] == pytest.approx(20, abs=.2)

@@ -274,7 +274,7 @@ def test_segmentation_mask_limit_empty_invalid_and_cropped_padding():
         decode_yolo_output(output, ["ball"], transform, output_format="yolo26_end2end", prototypes=np.ones((1, 2, 8, 8)))
 
 
-@pytest.mark.parametrize("settings", [{"max_detections":33}, {"task":"pose"}, {"output_format":"auto"}, {"max_masks":17}, {"mask_threshold":0}, {"allowed_class_ids":[1]}])
+@pytest.mark.parametrize("settings", [{"max_detections":0}, {"task":"pose"}, {"output_format":"auto"}, {"max_masks":17}, {"mask_threshold":0}, {"allowed_class_ids":[1]}])
 def test_neural_settings_reject_unbounded_or_ambiguous_contracts(settings, tmp_path):
     path = tmp_path / "weights.engine"
     path.touch()

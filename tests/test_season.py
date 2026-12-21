@@ -166,9 +166,20 @@ def test_object_stream_keeps_pixels_and_verified_metric_samples_separate():
     assert len(encode(p,77,9)) == len(raw)-METRIC.size-MOTION.size
     blocked = HEADER.unpack_from(encode(p,77,9,(1,[(1.,1.,.22)]*13),motion))
     assert blocked[2] == 2 and not (blocked[1] & 16)
-    p["detections"] *= 33
-    with pytest.raises(ValueError,match="capacity"):
-        encode(p,77,9)
+    for n in (32, 33, 100, 255, 256, 3360, 5376):
+        p["detections"] = p["detections"][:1] * n
+        wire = encode(p, 77, 9)
+        magic, *_, count, discs, points, reserved = HEADER.unpack_from(wire)
+        offset = HEADER.size
+        if n > 32:
+            assert (magic, count) == (b"CV02", 0)
+            count = int.from_bytes(wire[offset:offset+4], 'little')
+            offset += 4
+        else:
+            assert magic == b"CV01"
+        assert count == n and not (discs or points or reserved)
+        assert wire[offset:offset+5] == b"\x04fuel"
+        assert len(wire) == offset + 5 + (OBJECT.size+5)*n
 
 
 def test_profile_four_independent_fps_reports(monkeypatch):

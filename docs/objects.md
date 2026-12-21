@@ -33,8 +33,7 @@ The object pipeline's `settings` mapping in `config/local.yaml` supports:
   "min_area_px": 150,
   "max_area_fraction": 0.25,
   "min_circularity": 0.55,
-  "morphology_kernel": 3,
-  "max_detections": 16
+  "morphology_kernel": 3
 }
 ```
 
@@ -126,8 +125,7 @@ Configure:
   "labels": ["ball"],
   "input_size": 640,
   "confidence_threshold": 0.35,
-  "iou_threshold": 0.45,
-  "max_detections": 16
+  "iou_threshold": 0.45
 }
 ```
 

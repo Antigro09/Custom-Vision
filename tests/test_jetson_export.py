@@ -61,3 +61,21 @@ def test_package_has_reproducible_headers(tmp_path,monkeypatch):
             assert tar.getmember(package.NAME+"/readme").mode==0o644
             assert all(info.mtime==0 for info in tar)
     assert archives[0]==archives[1]
+
+
+def test_dense_parity_is_one_to_one_and_optimal():
+    import itertools
+    import random
+    from deploy.jetson.parity import assignment
+    rng = random.Random(1086)
+    for n in range(7):
+        costs = [[rng.random() for _ in range(n)] for _ in range(n)]
+        def score(order):
+            return sum(costs[i][j] for i, j in enumerate(order))
+        assert score(assignment(costs)) == pytest.approx(max(map(score, itertools.permutations(range(n)))))
+    a = reference()
+    a["validation_cases"][0].update(tp_fp_fn=[100, 0, 0], scores=[.93]*100,
+                                    boxes_xyxy=[[x, 1, x+1, 10] for x in range(100)])
+    b = dict(copy.deepcopy(a), runtime="TensorRT on device", engine_sha256="engine")
+    b["validation_cases"][0]["boxes_xyxy"].reverse()
+    assert compare(a, b) == (1., 0.)

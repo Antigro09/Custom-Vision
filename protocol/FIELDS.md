@@ -129,6 +129,15 @@ shooter model, heading command, field robot pose, or planned path.
 
 Objects retain raw boxes/segmentation in `detections`. Object camera `yaw_deg`
 retains its legacy right-positive meaning; robot `bearing_deg` is left-positive.
+An optional `ball_count` on a FUEL detection estimates its visible membership.
+An absent count means one. A count greater than one identifies an image group
+with one enclosing box and the strongest member score. A group never references
+a valid metric track. The frame-level `ball_count` sums these estimates and
+`cluster_count` counts groups when early grouping is active. A stereo preview
+may independently merge image boxes while publishing individual observations.
+The season raw packet carries group counts in CV02. Readers still check packet
+and allocation limits before accepting a frame. They never truncate the list.
+
 The one canonical metric list is `objects.targets`. A valid detection's compact
 `robot_relative:{valid:true,track_id:I}` must resolve to exactly one canonical
 target. Nonnull `objects.selected_track_id` must resolve in that same list. IDs

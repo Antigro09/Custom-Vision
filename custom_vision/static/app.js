@@ -216,16 +216,24 @@ function updateDetectorDevice() {
 }
 $('tag-backend').onchange = updateDetectorDevice;
 $('tag-mode').onchange = updateDetectorDevice;
-const objectNeuralFields = ['object-task','object-format','object-model','object-labels','object-width','object-height','object-confidence'];
+const objectNeuralFields = ['object-task','object-format','object-model','object-labels','object-width','object-height','object-confidence','object-iou'];
 function updateObjectBackend() {
   const neural = ['tensorrt', 'opencv_onnx'].includes($('object-backend').value);
   $('object-neural-settings').hidden = !neural;
+  const p = selectedPipeline();
+  $('object-refine-fuel').disabled = !neural || p?.type !== 'object' || !$('object-group-fuel').checked ||
+    $('object-task').value !== 'detect' || $('object-format').value !== 'yolov8_raw' ||
+    $('object-labels').value.trim() !== 'fuel' || $('object-target-height').value.trim() !== '' ||
+    !!p.camera?.stereo || p.pickup?.mode === 'metric' || p.settings?.allowed_class_ids != null;
   for (const id of objectNeuralFields) $(id).disabled = selectedPipeline()?.type === 'apriltag' || !neural;
+  $('object-check-fuel').disabled = $('object-refine-fuel').disabled;
   $('object-backend-note').textContent = neural
     ? 'Use a trained model already stored on this Jetson. Labels must match training class order; input dimensions and output format must match the exported model.'
     : 'This shape or color baseline reports candidates, not a trained neural detector. Its score describes circularity or color fill, not model probability.';
 }
-$('object-backend').onchange = updateObjectBackend;
+for (const id of ['object-backend', 'object-group-fuel', 'object-task', 'object-format', 'object-labels', 'object-target-height']) {
+  $(id).onchange = updateObjectBackend;
+}
 function populatePipeline() {
   resetExposure();
   const pipeline = selectedPipeline(); if (!pipeline) return;
@@ -238,7 +246,7 @@ function populatePipeline() {
   $('field-settings').hidden = isObject; $('object-geometry').hidden = !isObject;
   $('mount-title').textContent = isObject ? 'Robot & target plane' : 'Robot & field';
   $('preview-image').alt = isObject ? 'Camera preview with object boxes and selected targets' : 'Camera preview with AprilTag overlays';
-  for (const id of ['object-backend','object-limit','object-target-height','object-anchor','object-max-range','object-max-std','object-intake-x','object-intake-y','object-standoff']) $(id).disabled = !isObject;
+  for (const id of ['object-backend','object-target-height','object-anchor','object-max-range','object-max-std','object-intake-x','object-intake-y','object-standoff']) $(id).disabled = !isObject;
   $('pipeline-enabled').checked = pipeline.enabled !== false;
   value('camera-source', camera.source); value('camera-backend', camera.backend || 'auto');
   const device = deviceForSource(camera.source);
@@ -258,11 +266,14 @@ function populatePipeline() {
   $('multitag').checked = tags.multitag !== false;
   for (const id of ['tag-mode','tag-backend','tag-size','tag-threads','tag-decimate','tag-margin','multitag']) $(id).disabled = pipeline.type !== 'apriltag';
   value('object-backend', isObject ? tags.backend || 'contour' : 'contour');
+  $('object-group-fuel').checked = isObject && tags.group_fuel === true;
+  $('object-refine-fuel').checked = isObject && tags.refine_small_fuel === true;
+  $('object-check-fuel').checked = isObject && tags.check_fuel_shape === true;
   value('object-task', tags.task || 'detect'); value('object-format', tags.output_format || 'yolov8_raw');
   value('object-model', tags.model_path || ''); value('object-labels', (tags.labels || []).join('\n'));
   const inputSize = Array.isArray(tags.input_size) ? tags.input_size : [tags.input_size || 640, tags.input_size || 640];
   value('object-width', inputSize[0]); value('object-height', inputSize[1]);
-  value('object-confidence', tags.confidence_threshold ?? .35); value('object-limit', tags.max_detections ?? 16);
+  value('object-confidence', tags.confidence_threshold ?? .35); value('object-iou', tags.iou_threshold ?? .45);
   value('object-target-height', geometry.target_height_m); value('object-anchor', geometry.anchor || 'bbox_center');
   value('object-max-range', geometry.max_range_m ?? 5); value('object-max-std', geometry.max_position_std_m ?? .3);
   value('object-intake-x', geometry.intake_offset_m?.[0] ?? 0); value('object-intake-y', geometry.intake_offset_m?.[1] ?? 0);
@@ -307,6 +318,10 @@ function collectSettings() {
   const source = $('camera-source').value.trim();
   p.camera = {...p.camera, ...state.modes[Number($('capture-mode').value)], source: /^\d+$/.test(source) ? Number(source) : source, backend: $('camera-backend').value};
   delete p.camera.configured;
+  if (p.camera.fourcc !== 'MJPG' || p.camera.backend !== 'v4l2') {
+    delete p.camera.native_mjpeg;
+    delete p.camera.mjpeg_grayscale;
+  }
   const controls = {...(p.camera.controls || {})};
   for (const {name, element} of state.controls) {
     if (element.disabled) continue;
@@ -334,15 +349,24 @@ function collectSettings() {
   }
   if (p.type === 'apriltag') p.settings = {...p.settings, mode: $('tag-mode').value, backend: $('tag-backend').value, detector_device: $('tag-device').value || 'cpu', pose_device: $('pose-device').value || 'cpu', tag_size_m: n('tag-size'), threads: n('tag-threads'), quad_decimate: n('tag-decimate'), min_decision_margin: n('tag-margin'), multitag: $('multitag').checked};
   else {
-    p.settings = {...p.settings, backend: $('object-backend').value, max_detections: n('object-limit')};
-    if (p.settings.cuda_preprocess && (p.settings.backend !== 'tensorrt' || n('object-width') !== 512 || n('object-height') !== 512)) {
+    p.settings = {...p.settings, backend: $('object-backend').value};
+    if ($('object-group-fuel').checked) p.settings.group_fuel = true;
+    else delete p.settings.group_fuel;
+    updateObjectBackend();
+    if (!$('object-refine-fuel').disabled && $('object-refine-fuel').checked) p.settings.refine_small_fuel = true;
+    else delete p.settings.refine_small_fuel;
+    if (!$('object-check-fuel').disabled && $('object-check-fuel').checked) p.settings.check_fuel_shape = true;
+    else delete p.settings.check_fuel_shape;
+    delete p.settings.max_detections;
+    delete p.geometry?.max_targets;
+    if (p.settings.cuda_preprocess && (p.settings.backend !== 'tensorrt' || n('object-width') !== 512 || ![320, 512].includes(n('object-height')))) {
       delete p.settings.cuda_preprocess;
     }
     if (['tensorrt', 'opencv_onnx'].includes(p.settings.backend)) Object.assign(p.settings, {
       task: $('object-task').value, output_format: $('object-format').value,
       model_path: $('object-model').value.trim(),
       labels: $('object-labels').value.split(/[,\n]/).map(label => label.trim()).filter(Boolean),
-      input_size: [n('object-width'), n('object-height')], confidence_threshold: n('object-confidence')
+      input_size: [n('object-width'), n('object-height')], confidence_threshold: n('object-confidence'), iou_threshold: n('object-iou')
     });
     p.geometry = {...p.geometry, target_height_m: $('object-target-height').value.trim() === '' ? null : n('object-target-height'),
       anchor: $('object-anchor').value, max_range_m: n('object-max-range'), max_position_std_m: n('object-max-std'),
@@ -395,7 +419,76 @@ $('device-select').onchange = () => {
   value('camera-source', d.aliases?.[0] || d.source); populateModes(d, selectedPipeline()?.camera || {}); populateControls(d, {});
 };
 $('camera-source').onchange = () => { resetExposure(); const d = deviceForSource(/^\d+$/.test($('camera-source').value) ? Number($('camera-source').value) : $('camera-source').value); populateModes(d, selectedPipeline()?.camera || {}); populateControls(d, {}); };
+// Keep the second preview independent. A slow, disconnected or disabled
+// camera must never stall the selected preview or leave its last frame live.
+const pairView = {name: null, url: null, epoch: 0, hidden: false};
+function clearPair() {
+  pairView.epoch++;
+  if (pairView.url) URL.revokeObjectURL(pairView.url);
+  pairView.url = null;
+  $('pair-image').hidden = true;
+  $('pair-image').removeAttribute('src');
+  $('pair-empty').hidden = false;
+}
+function cameraLabel(p) {
+  const device = deviceForSource(p.camera?.source);
+  return [device?.name, p.name.replaceAll('_',' ')].filter(Boolean).join(' · ');
+}
+function countText(s) {
+  if (s?.ball_count == null) return (s?.detections?.length || 0) + ' objects';
+  const n = s.ball_count, c = s.cluster_count || 0;
+  const singles = (s.detections || []).filter(d => d.label === 'fuel' && !(d.ball_count > 1)).length;
+  return n + (n === 1 ? ' ball' : ' balls') + (c ? ' · ' + c + (c === 1 ? ' cluster' : ' clusters') +
+    (singles ? ' · ' + singles + (singles === 1 ? ' single' : ' singles') : '') : '');
+}
+function updatePair() {
+  const chosen = selectedPipeline();
+  const other = chosen && state.config?.pipelines?.find(p =>
+    p.enabled !== false && p.name !== chosen.name && p.camera?.source != null &&
+    p.camera.source !== chosen.camera?.source);
+  const show = Boolean(other && !pairView.hidden);
+  const name = show ? other.name : null;
+  if (name !== pairView.name) { clearPair(); pairView.name = name; }
+  $('pair-toggle').hidden = !other;
+  $('pair-toggle').textContent = show ? 'Single view' : 'Both cameras';
+  $('live').classList.toggle('paired', show);
+  $('pair-card').hidden = !show;
+  $('preview-title').textContent = show ? cameraLabel(chosen) : 'Live preview';
+  if (!show) return;
+  const s = state.status[name], ok = s?.connected === true;
+  $('pair-title').textContent = cameraLabel(other);
+  $('pair-health').textContent = ok ? (s.input_kind === 'synthetic' ? 'Synthetic' : 'Live') : 'Waiting';
+  $('pair-health').className = ok ? 'badge live' : 'badge';
+  $('pair-empty').textContent = s?.error || 'Waiting for camera';
+  $('pair-count').textContent = ok ? (other.type === 'apriltag' ? (s.detections?.length || 0) + ' tags' : countText(s)) : 'No current frame';
+  $('pair-rate').textContent = ok ? Number(s.fps || 0).toFixed(1) + ' fps  ·  ' + Number(s.latency_ms || 0).toFixed(1) + ' ms' : '';
+  if (!ok) clearPair();
+}
+$('pair-toggle').onclick = () => { pairView.hidden = !pairView.hidden; updatePair(); };
+async function pollPair() {
+  const {name, epoch} = pairView;
+  const start = Date.now();
+  if (!document.hidden && name && state.status[name]?.connected) {
+    try {
+      const response = await fetch('/frame/' + encodeURIComponent(name), {
+        cache: 'no-store', signal: AbortSignal.timeout(1500)
+      });
+      if (!response.ok) throw new Error('No current frame');
+      const blob = await response.blob();
+      if (epoch === pairView.epoch && name === pairView.name && state.status[name]?.connected) {
+        if (pairView.url) URL.revokeObjectURL(pairView.url);
+        pairView.url = URL.createObjectURL(blob);
+        $('pair-image').src = pairView.url;
+        $('pair-image').hidden = false;
+        $('pair-empty').hidden = true;
+      }
+    } catch (_) { if (epoch === pairView.epoch) clearPair(); }
+  }
+  const fps = Math.max(1, Math.min(30, state.config?.dashboard?.stream_fps || 10));
+  setTimeout(pollPair, document.hidden ? 900 : name ? Math.max(4, 1000/fps-(Date.now()-start)) : 300);
+}
 function updateStatus() {
+  updatePair();
   const status = state.status[state.selected];
   const connected = status?.connected === true;
   const isObject = selectedPipeline()?.type !== 'apriltag';
@@ -407,8 +500,9 @@ function updateStatus() {
   const latency = status?.latency_ms;
   $('latency').replaceChildren(document.createTextNode(Number.isFinite(latency) && connected ? latency.toFixed(1) : '—'));
   const unit = document.createElement('small'); unit.textContent = ' ms'; $('latency').append(unit);
-  $('target-count').textContent = connected ? status.detections?.length || 0 : 0;
-  $('target-count-label').textContent = isObject ? 'Visible objects' : 'Visible tags';
+  $('target-count').textContent = connected ? (status.ball_count ?? status.detections?.length ?? 0) : 0;
+  $('target-count-label').textContent = isObject ?
+    (connected && status.ball_count != null ? (status.cluster_count ? 'Balls in view · ' + status.cluster_count + (status.cluster_count === 1 ? ' cluster' : ' clusters') : 'Visible balls') : 'Visible objects') : 'Visible tags';
   $('pose-label').textContent = isObject ? 'Object geometry' : 'Pose estimate';
   $('object-selection').hidden = !isObject;
   const fps = connected && Number.isFinite(status.fps) && status.fps >= 0 ? status.fps : null;
@@ -433,6 +527,7 @@ function updateStatus() {
       stageTimings = ['tensorrt', 'opencv_onnx'].includes(backend)
         ? (times.cuda_preprocess ? `GPU prep + inference ${ms(times.inference_ms)} ms · decode ${ms(times.decode_ms)} ms` : `Preprocess ${ms(times.preprocess_ms)} ms · inference ${ms(times.inference_ms)} ms · decode ${ms(times.decode_ms)} ms`)
         : `Detect ${ms(status.detector_ms)} ms`;
+      if (times.refine_regions) stageTimings += ` · zoom ${ms(times.refine_ms)} ms (+${times.extra_fuel} balls)`;
       stageTimings += ` · geometry ${ms(status.localization_ms)} ms`;
     } else {
       const times = status.native_timings || {};
@@ -448,6 +543,15 @@ function updateStatus() {
       stageTimings += ` · localization / POI ${ms(status.localization_ms)} ms${fieldPoseDevice ? ` (field solve ${fieldPoseDevice})` : ''}`;
     }
     stageTimings += ` · queue ${ms(status.queue_ms)} ms`;
+  }
+  const decode = status?.capture_decode;
+  if (connected && decode?.decoder === 'libjpeg-turbo') {
+    stageTimings += (stageTimings ? ' · ' : '') + 'JPEG ' + Number(decode.decode_ms).toFixed(1) + ' ms';
+    if (decode.rejected_frames) stageTimings += ' · ' + decode.rejected_frames + ' JPEGs discarded';
+    $('pipeline-timings').title = 'Extra JPEG marker bytes on ' + decode.padded_frames + ' of ' +
+      decode.frames + ' frames. Decode precedes the processing timer.';
+  } else {
+    $('pipeline-timings').title = '';
   }
   $('pipeline-timings').textContent = stageTimings;
   const poi = connected ? status.poi : null;
@@ -484,6 +588,8 @@ function updateStatus() {
   if (!connected) hideFrame();
 }
 async function pollStatus() {
+  // Hidden clients need neither a field solve display nor a rolling timing report.
+  if (document.hidden) { setTimeout(pollStatus, 500); return; }
   try {
     const field = globalThis.CVFieldDashboard;
     const view = await request(field ? '/api/field-view?timings=1' : '/api/status');
@@ -495,7 +601,7 @@ async function pollStatus() {
     $('connection').textContent = 'Connected'; $('connection').className = 'badge live'; updateStatus();
   }
   catch (_) { $('connection').textContent = 'Unavailable'; $('connection').className = 'badge error'; state.status = {}; state.timings = {}; resetExposure(); globalThis.CVFieldDashboard?.markDisconnected(); updateStatus(); }
-  finally { setTimeout(pollStatus, document.hidden ? 2000 : 500); }
+  finally { setTimeout(pollStatus, 500); }
 }
 async function pollPreview() {
   const started = Date.now();
@@ -516,9 +622,10 @@ async function pollPreview() {
   }
   const fps = selectedPipeline()?.preview?.stream_fps || state.config?.dashboard?.stream_fps || 10;
   const period = 1000 / Math.min(30, Math.max(1, fps));
-  $('preview-rate').textContent = 'Preview limit ' + fps + ' FPS';
+  const rate = 'Preview limit ' + fps + ' FPS';
+  if ($('preview-rate').textContent !== rate) $('preview-rate').textContent = rate;
   setTimeout(pollPreview, document.hidden ? 1500 : Math.max(4, period - (Date.now() - started)));
 }
 $('host').textContent = location.host;
 loadConfiguration().catch(error => notice(error.message, true));
-pollStatus(); pollPreview();
+pollStatus(); pollPreview(); pollPair();

@@ -58,13 +58,19 @@ Each camera owns a TensorRT context, CUDA stream, persistent GPU buffers and pin
 host buffers. Input copies, inference and output copies share that stream. A
 protected decoder consumes reusable outputs before another call can overwrite
 them. No GPU device allocation occurs per frame. RGB tensor storage is reused;
-letterboxing and compact mask decoding currently run on the CPU. Native channel
+the Jetson CUDA graph can also produce the complete letterboxed tensor on the
+GPU for the two supported 1280-wide modes. Mask decoding stays on CPU. Native channel
 splitting reuses RGB scratch planes; contiguous FP32 normalization avoids a
 temporary FP64 path. FP16 inputs use an exact 256-value normalization lookup.
 Engine inference
 is serialized within one instance; camera workers use separate instances.
 
-`max_detections` defaults to 16 and is limited to 32. Segmentation defaults to the
+The [FUEL export](FUEL.md) uses the complete single-class head without TopK.
+The runtime ignores the old `max_detections` setting. Older models may still
+have a limit built into the graph. Re-export those weights. For pixel-only
+FUEL use `group_fuel: true` to merge nearby hits into one box with a member
+count and `confidence_kind: max_member_score`. Singletons are unchanged.
+Segmentation defaults to the
 best 8 masks (`max_masks`, range 1–16), with at most 32 contour points each
 (`max_contour_points`, range 4–64). Only the prototype crop inside the selected box
 is combined with coefficients; no capture-resolution full mask is allocated or
@@ -72,7 +78,7 @@ published. `mask_threshold` defaults to 0.5. Prototype channels are limited to 1
 and total prototype values to 13,107,200. Empty masks retain their box with an
 explicit `segmentation_status`, and targets past the mask budget report `mask_limit`.
 
-Every neural detection contains `bbox_xyxy`, `center`, `class_id`, `label`,
+Every individual neural detection contains `bbox_xyxy`, `center`, `class_id`, `label`,
 `confidence`, `confidence_kind: model_score`, and `area_fraction`. Segmentation
 adds:
 

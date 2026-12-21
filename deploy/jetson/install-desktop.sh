@@ -10,8 +10,11 @@ printf '%s\n' "$JETSON_PYTHON" > build/desktop-python
 dest="$HOME/.local/share/applications"
 desktop="$(xdg-user-dir DESKTOP)"
 mkdir -p "$dest"
-for mode in both tags fuel; do
+modes=(both tags fuel)
+if [[ -f config/dual-trt.yaml ]]; then modes+=(dual); fi
+for mode in "${modes[@]}"; do
  case "$mode" in
+ dual) name='Custom Vision • Two cameras' ;;
  both) name='Custom Vision • FUEL + AprilTags' ;;
  tags) name='Custom Vision • AprilTags' ;;
  fuel) name='Custom Vision • FUEL' ;;

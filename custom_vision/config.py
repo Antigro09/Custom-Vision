@@ -76,6 +76,10 @@ def validate_config(data, directory):
         fourcc=camera.get('fourcc')
         if fourcc is not None and (not isinstance(fourcc,str) or len(fourcc)!=4 or not fourcc.isascii()):
             raise ValueError('camera.fourcc must be exactly four ASCII characters')
+        if boolean(camera.get('native_mjpeg', False), 'native_mjpeg') and (
+                camera.get('mjpeg_grayscale') or 'stereo' in camera or camera.get('backend') != 'v4l2'
+                or fourcc != 'MJPG' or not (type(source) is int or str(source).startswith('/dev/'))):
+            raise ValueError("native_mjpeg requires one color V4L2 MJPG input")
         if boolean(camera.get('mjpeg_grayscale', False), 'mjpeg_grayscale') and (
                 pipeline['type'] != 'apriltag' or "stereo" in camera or camera.get('backend') != 'v4l2'
                 or fourcc != 'MJPG' or not (type(source) is int or str(source).startswith('/dev/'))):
@@ -173,9 +177,15 @@ def validate_config(data, directory):
                     raise ValueError(f'robot_to_camera.{key} requires three numbers')
                 for value in values: finite(value,f'robot_to_camera.{key}',-1000,1000)
         if pipeline['type']=='object':
+            boolean(settings.get("group_fuel", False), "settings.group_fuel")
+            for option in ("refine_small_fuel", "check_fuel_shape"):
+                if boolean(settings.get(option, False), "settings."+option):
+                    from .fuel_groups import early_grouping, supports_refinement
+                    if not early_grouping(pipeline) or not supports_refinement(settings):
+                        raise ValueError(option+" requires grouped pixel-only raw FUEL detection")
             if boolean(settings.get("cuda_preprocess", False), "cuda_preprocess") and (
-                    settings.get("backend") != "tensorrt" or settings.get("input_size") not in (512, [512, 512])):
-                raise ValueError("cuda_preprocess requires TensorRT input size 512")
+                    settings.get("backend") != "tensorrt" or settings.get("input_size") not in (512, [512, 512], [512, 320])):
+                raise ValueError("cuda_preprocess requires TensorRT input size 512 x 512 or 512 x 320")
             from .object_geometry import validate_geometry_settings
             validate_geometry_settings(mapping(pipeline.setdefault('geometry',{}),'geometry'))
             if settings.get('task','detect') not in ('detect','segment'):

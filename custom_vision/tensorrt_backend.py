@@ -74,7 +74,7 @@ class TensorRTEngine:
     def __init__(self, model_path: str | Path, num_classes: int, *,
                  output_format: str = "yolov8_raw", task: str = "detect") -> None:
         self._lock = threading.Lock()
-        self._preprocessor = None
+        self._preprocessor = self._tile_preprocessor = None
         self._cuda = None
         self._stream = ctypes.c_void_p()
         self._device = {}
@@ -160,7 +160,14 @@ class TensorRTEngine:
                 nbytes = int(np.prod(shapes[name])) * dtype.itemsize
                 self._device[name] = self._cuda.allocate(nbytes)
                 pointer = ctypes.c_void_p()
-                self._cuda.check(self._cuda.lib.cudaHostAlloc(ctypes.byref(pointer), nbytes, 0), "allocate pinned host memory")
+                host_bytes = nbytes
+                if name == self.input_name:
+                    # A 320-line network is smaller than its camera input. Both
+                    # uses are serialized on the same lock and CUDA stream.
+                    if self.input_shape == (1, 3, 320, 512) and dtype == np.float32:
+                        host_bytes = max(host_bytes, 1280 * 800 * 3)
+                    self._input_host_bytes = host_bytes
+                self._cuda.check(self._cuda.lib.cudaHostAlloc(ctypes.byref(pointer), host_bytes, 0), "allocate pinned host memory")
                 self._host_pointers[name] = pointer
                 memory = (ctypes.c_uint8 * nbytes).from_address(pointer.value)
                 self._host[name] = np.frombuffer(memory, dtype=dtype).reshape(shapes[name])
@@ -172,6 +179,14 @@ class TensorRTEngine:
             self._release()
             raise
 
+    def camera_staging(self, shape):
+        """Borrow the pinned input while holding the engine lock."""
+        size = int(np.prod(shape))
+        if self._closed or size < 1 or size > self._input_host_bytes:
+            raise ValueError("Camera input does not fit the pinned staging area")
+        address = self._host_pointers[self.input_name].value
+        return np.ctypeslib.as_array((ctypes.c_uint8 * size).from_address(address)).reshape(shape)
+
     def prepare_cuda_preprocess(self, probe, reference, *, graph=True):
         from .cuda_preprocess import CudaPreprocess
 
@@ -179,6 +194,15 @@ class TensorRTEngine:
             if self._closed or self._preprocessor is not None:
                 raise RuntimeError("CUDA preprocessing needs an open, unconfigured engine")
             self._preprocessor = CudaPreprocess(self, probe, reference, graph=graph)
+
+    def prepare_cuda_tiles(self, probe, reference):
+        """Record a second pack + inference graph sharing the same serialized buffers."""
+        from .cuda_preprocess import CudaPreprocess
+
+        with self._lock:
+            if self._closed or self._preprocessor is None or self._tile_preprocessor is not None:
+                raise RuntimeError("Tile preprocessing needs one prepared camera graph")
+            self._tile_preprocessor = CudaPreprocess(self, probe, reference)
 
     def _enqueue(self):
         if not self._context.execute_async_v3(stream_handle=self._stream.value):
@@ -207,7 +231,10 @@ class TensorRTEngine:
             cuda.check(cuda.lib.cudaSetDevice(0), "select CUDA device 0")
             try:
                 if preprocess:
-                    self._preprocessor.submit(tensor, self._enqueue)
+                    pre = self._tile_preprocessor
+                    if pre is None or tensor.shape != pre.shape:
+                        pre = self._preprocessor
+                    pre.submit(tensor, self._enqueue)
                 else:
                     host = self._host[self.input_name]
                     np.copyto(host, tensor, casting="same_kind")
@@ -235,6 +262,9 @@ class TensorRTEngine:
             if self._stream.value:
                 library.cudaStreamSynchronize(self._stream)
             # Views are private and never returned by the default inference API.
+            if self._tile_preprocessor is not None:
+                self._tile_preprocessor.close()
+                self._tile_preprocessor = None
             if self._preprocessor is not None:
                 self._preprocessor.close()
                 self._preprocessor = None

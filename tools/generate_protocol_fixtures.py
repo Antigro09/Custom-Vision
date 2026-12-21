@@ -176,8 +176,17 @@ def make_cases():
               expected={"localization_valid": False, "localization_reason": "no_field_layout", "tag_geometry_valid": True})
     flat_cal = dict(CALIBRATION, dist_coeffs=[0.] * 5)
     flat_camera, flat_tags = transform([1., 2., 1.]), {7: transform([3., 2., 1.], [0., 0., 180.])}
-    localized("ambiguous_tag", project_scene(flat_tags, flat_camera, flat_cal), calibration=flat_cal,
-              field=layout_for("ambiguous"), expected={"localization_valid": False, "localization_reason": "ambiguous_pose", "tag_geometry_valid": True})
+    front = localized("ambiguous_tag", project_scene(flat_tags, flat_camera, flat_cal),
+                      calibration=flat_cal, field=layout_for("ambiguous"),
+                      expected={"localization_valid": False, "localization_reason": "ambiguous_pose",
+                                "tag_geometry_valid": True})
+    # The exactly front-facing synthetic tag has zero roll. IPPE on ARM and
+    # macOS returns opposite signs of roundoff (~2e-14 degrees). Freeze just
+    # that signed zero for this fixture, keeping all other solver values and
+    # the production publisher untouched.
+    rpy = front["detections"][0]["camera_to_target"]["rotation_rpy_deg"]
+    if abs(rpy[0]) < 1e-12:
+        rpy[0] = -0.0
 
     poi_settings = dict(enabled=True, calibration_verified=True,
                         targets=[dict(name="aim", tag_id=1, offset_m=[0., .2, .4])])

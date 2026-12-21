@@ -1,6 +1,7 @@
 """Low-latency AprilTag workers, asynchronous browser controls and NT4 publication."""
 import argparse
 from collections import deque
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 import logging
 import signal
@@ -71,9 +72,20 @@ def _open_one(settings, *, device_clock=False):
             if not cap.set(cv2.CAP_PROP_CONVERT_RGB, 0):
                 LOG.warning("Driver lacks raw MJPEG delivery, using standard grayscale conversion")
             cap = GrayMjpeg(cap, settings["width"], settings["height"])
+        if settings.get("native_mjpeg"):
+            from .camera import ColorMjpeg
+            try:
+                from ._mjpeg_decode import decode
+            except ImportError:
+                LOG.warning("Optional MJPEG decoder unavailable, using standard OpenCV capture")
+            else:
+                if cap.set(cv2.CAP_PROP_CONVERT_RGB, 0):
+                    cap = ColorMjpeg(cap, settings["width"], settings["height"], decode)
+                else:
+                    LOG.warning("No raw MJPEG delivery, using standard OpenCV capture")
         if settings.get('controls'):
-            from .device_controls import apply_controls
-            apply_controls(source,settings['controls'])
+            from .device_controls import restore_controls
+            restore_controls(source,settings['controls'])
         if isinstance(source,int) or str(source).startswith('/dev/') or backend=='gstreamer':
             return LatestFrameCapture(cap, device_clock=True) if device_clock else LatestFrameCapture(cap)
         return cap
@@ -115,7 +127,13 @@ def make_detector(cfg, config):
         from .pickup import DepthWatch
         watch = DepthWatch(cfg)
     options = {"camera": cfg.get("camera")} if cfg["settings"].get("cuda_preprocess") else {}
-    detector=ObjectPipeline(cfg['settings'],cfg.get('calibration_data'), **options)
+    from .fuel_groups import early_grouping
+    settings = cfg['settings']
+    # A cluster's center can land in empty space. Keep physical measurements
+    # per ball on metric pipelines and group only the preview in that case.
+    if settings.get('group_fuel') and not early_grouping(cfg):
+        settings = dict(settings, group_fuel=False, refine_small_fuel=False, check_fuel_shape=False)
+    detector=ObjectPipeline(settings,cfg.get('calibration_data'), **options)
     detector.geometry=geometry
     if watch is not None:
         detector.depth_watch = watch
@@ -226,10 +244,19 @@ class Runtime:
                                               {p['name']:p.get('robot_to_camera') for p in config['pipelines']})
             by_name={p['name']:p for p in config['pipelines']}
             def renderer(payload,frame):
-                from .overlay import annotate
+                from .overlay import annotate, preview_size
                 cfg=by_name[payload['pipeline']]
-                return annotate(frame,payload['detections'],cfg.get('calibration_data'),cfg['settings'].get('tag_size_m',.1651),objects=payload.get('objects'),poi=payload.get('poi'),
-                                box_depth_ratio=cfg.get('preview',{}).get('box_depth_ratio',.5))
+                detections = payload['detections']
+                geometry = payload.get('objects')
+                if cfg['type'] == 'object' and cfg['settings'].get('group_fuel'):
+                    from .fuel_groups import early_grouping, group_fuel
+                    if not early_grouping(cfg):
+                        detections = group_fuel(detections, frame.shape[1], frame.shape[0])
+                        # Reindexed groups must not inherit a member's track ID.
+                        geometry = dict(geometry or {}, targets=[])
+                return annotate(frame,detections,cfg.get('calibration_data'),cfg['settings'].get('tag_size_m',.1651),objects=geometry,poi=payload.get('poi'),
+                                box_depth_ratio=cfg.get('preview',{}).get('box_depth_ratio',.5),
+                                output_size=preview_size(frame, self.dashboard.config, cfg.get("preview", {})))
             self.dashboard.set_renderer(renderer)
 
     def request_restart(self):
@@ -298,6 +325,10 @@ class Runtime:
                 payload['connected']=False
                 payload['error']=error
                 payload['detections']=[]
+                payload.pop('ball_count', None)
+                payload.pop('cluster_count', None)
+                payload.pop('valid_poses', None)
+                payload.pop('capture_decode', None)
                 payload['fps']=0.
                 payload['pose_device']='none'
                 payload['localization']={'valid':False,'field_to_camera':None,'field_to_robot':None,'used_tag_ids':[],
@@ -326,7 +357,7 @@ class Runtime:
             if self.dashboard: self.dashboard.update(payload,frame)
 
     def _process_pipeline(self, pipeline, frame, frame_id, captured, dropped_frames,
-                          geometry_capture, pair=None, watch=None, depth_pool=None):
+                          geometry_capture, pair=None, watch=None, depth_pool=None, capture_stats=None):
         """Process one observation. Each detector has just one in-flight call."""
         if self.stop.is_set():
             return
@@ -354,6 +385,8 @@ class Runtime:
                 raise
             detector_end=time.monotonic()
             extras={}
+            if capture_stats:
+                extras["capture_decode"] = capture_stats
             # Localization may invoke a pose-only fallback on
             # this detector. Snapshot frame timing before that
             # call can overwrite the detector's last timings.
@@ -367,6 +400,7 @@ class Runtime:
                 enrichment=detector.localization.enrich(detections,frame.shape)
                 detections=enrichment['detections']
                 extras['localization']=enrichment['localization']
+                extras['valid_poses'] = sum(bool(d.get('pose_valid')) for d in detections)
                 fallback=enrichment['localization'].get('single_tag_fallback',{})
                 devices=set(fallback.get('devices',[]))
                 if extras.get('pose_device') in ('cpu','cuda'):
@@ -398,6 +432,9 @@ class Runtime:
 
                 geometry_capture[cfg['name']]=captured
                 extras['inference_timings']=getattr(detector,'last_timings',{})
+                if cfg['settings'].get('group_fuel'):
+                    extras['ball_count'] = sum(d.get('ball_count', 1) for d in detections if d.get('label') == 'fuel')
+                    extras['cluster_count'] = sum(d.get('ball_count', 1) > 1 for d in detections)
             finished=time.monotonic()
             with self.lock:
                 state=self.states[cfg['name']]
@@ -441,7 +478,8 @@ class Runtime:
         try:
             while not self.stop.is_set() and (not self.max_frames or count<self.max_frames):
                 try:
-                    if cap is None:
+                    just_opened = cap is None
+                    if just_opened:
                         if getattr(watch, "motion", None) is not None:
                             watch.motion.reset()
                         cap=open_camera(group[0][0]['camera'])
@@ -449,6 +487,16 @@ class Runtime:
                     captured=getattr(cap,'last_capture_monotonic',time.monotonic())
                     if self.stop.is_set(): break
                     if not ok or frame is None: raise RuntimeError('Camera read failed or input video reached its end')
+                    if (just_opened and "stereo" not in camera and camera.get("controls")
+                            and isinstance(cap, LatestFrameCapture)):
+                        # Some UVC devices quantize the timer again at STREAMON.
+                        # Discard the pre-adjustment image if readback drifted.
+                        from .device_controls import verify_stream_exposure
+                        # Serialize against a concurrent dashboard slider edit.
+                        controller = getattr(self, "controller", None)
+                        with controller.lock if controller else nullcontext():
+                            if verify_stream_exposure(camera):
+                                continue
                     pair = None
                     if "stereo" in camera:
                         pair = split_pair(frame, captured, camera)
@@ -457,15 +505,16 @@ class Runtime:
                         frame = pair.left
                     if count==0: LOG.info('Camera %s delivering %dx%d',camera['source'],frame.shape[1],frame.shape[0])
                     args = (frame, frame_id, captured, getattr(cap, "dropped_frames", 0), geometry_capture)
+                    stats = getattr(cap, "last_capture_stats", None)
                     if tag_pool is None:
                         for pipeline in group:
-                            self._process_pipeline(pipeline, *args, pair, watch, depth_pool)
+                            self._process_pipeline(pipeline, *args, pair, watch, depth_pool, capture_stats=stats)
                     else:
                         # Share the decoded image read-only. Publish independently,
                         # but join before the next read, even on error or reload.
-                        tag_job = tag_pool.submit(self._process_pipeline, tags, *args)
+                        tag_job = tag_pool.submit(self._process_pipeline, tags, *args, capture_stats=stats)
                         try:
-                            self._process_pipeline(objects, *args)
+                            self._process_pipeline(objects, *args, capture_stats=stats)
                         finally:
                             tag_job.result()
                     frame_id+=1

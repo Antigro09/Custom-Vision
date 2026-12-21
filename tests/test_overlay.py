@@ -164,3 +164,55 @@ def test_poi_overlay_rejects_unprojectable_or_mismatched_geometry():
     assert np.array_equal(annotate(frame, [], poi=valid), frame)
     calibration["width"] = 800
     assert np.array_equal(annotate(frame, [], calibration, poi=valid), frame)
+
+
+def test_scaled_preview_draws_every_box_in_one_call_without_touching_observations(monkeypatch):
+    import copy
+    from custom_vision.overlay import preview_size
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    size = preview_size(frame, {"stream_width": 1280}, {"stream_width": 640})
+    assert size == (640,360)
+    assert preview_size(frame, {"stream_width": 360}, {"rotation_deg": 90}) == size
+    assert preview_size(frame, {"stream_width": 1620}, {}) == (1280,720)
+    items = [dict(label="fuel", bbox_xyxy=[x, y, x+30, y+30], robot_relative={"valid":False})
+             for x in range(10, 1010, 100) for y in range(50, 650, 60)]
+    items.append(dict(label="fuel", bbox_xyxy=[1100, 200, 1240, 300], ball_count=12))
+    original = copy.deepcopy(items)
+    line_counts = []
+    draw = cv2.polylines
+
+    def see(dst, paths, *args):
+        line_counts.append(len(paths))
+        return draw(dst, paths, *args)
+    monkeypatch.setattr(cv2, "polylines", see)
+    out = annotate(frame, items, output_size=size)
+    assert out.shape == (360,640,3) and line_counts == [100]
+    for obj in items:
+        x, y, _, _ = obj["bbox_xyxy"]
+        assert out[y//2,x//2].any()
+    assert items == original and not frame.any()
+
+
+def test_scaled_3d_tag_uses_raw_calibration_and_poi_and_respects_mismatch():
+    cal, d = fixture()
+    frame = np.zeros((480,640), np.uint8)
+    pose = annotate(frame, [d], cal, output_size=(320,240))
+    flat = annotate(frame, [d], output_size=(320,240))
+    assert np.count_nonzero(pose != flat) > 100
+    for x, y in np.rint((np.array(d["corners"])+.5)*.5-.5).astype(int):
+        assert pose[y,x].any()
+    target = {"pixel":[100,320],"geometry_valid": True,"in_image":True}
+    marker = annotate(frame, [], cal, poi={"targets":[target]}, output_size=(320,240))
+    assert marker[160,50].any()
+    wrong = dict(cal, width=320, height=240, camera_matrix=[[300.,0.,160.],[0.,300.,120.],[0.,0.,1.]])
+    assert np.array_equal(annotate(frame, [d], wrong, output_size=(320,240)), flat)
+    assert not frame.any()
+
+
+def test_scaled_preview_retains_selection_and_contour(monkeypatch):
+    d, targets = object_fixture()
+    labels = []
+    monkeypatch.setattr(cv2, "putText", lambda _frame, text, *_args: labels.append(text))
+    out = annotate(np.zeros((300,400,3),np.uint8), [d], objects=targets, output_size=(200,150))
+    assert labels == ["piece #12 1.51m selected"]
+    assert out[60,75].any() and out[72:74,75].any()

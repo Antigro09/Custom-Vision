@@ -11,6 +11,11 @@ done
 
 Keep full Git history. The kitbot builds from reviewed revisions in the planner and World-State checkouts. No team Rebuilt checkout is needed for this workflow.
 
+For the two-webcam bench, start **Custom Vision • Two cameras** on the Jetson.
+See the [setup guide](../deploy/jetson/README.md#two-independent-usb-cameras)
+and [bench results](FUEL-BENCH.md). The Brio and C310 operate independently.
+The two views are unsuitable for stereo ranging. Keep motion disabled.
+
 ## How a frame becomes a plan
 
 ```mermaid

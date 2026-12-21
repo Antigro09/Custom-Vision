@@ -81,6 +81,12 @@ PY
           native/tag_workers.c -nt build/pupil/libapriltag.so ]]; then
         ./scripts/build_pupil.sh
     fi
+    if grep -Eq 'native_mjpeg:[[:space:]]+true' "$2"; then
+        mjpeg="custom_vision/_mjpeg_decode$("$py" -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')"
+        if [[ ! -e "$mjpeg" || native/mjpeg_decode.cpp -nt "$mjpeg" || scripts/build_mjpeg_decode.sh -nt "$mjpeg" ]]; then
+            ./scripts/build_mjpeg_decode.sh || echo 'Optional JPEG decoder build failed. Check libjpeg-turbo headers.' >&2
+        fi
+    fi
     if grep -Eq 'batch_pose:[[:space:]]+true' "$2"; then
         batch="custom_vision/_pose_batch$("$py" -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')"
         if [[ ! -e "$batch" || native/cpu_tag_pose.hpp -nt "$batch" ||
@@ -88,9 +94,20 @@ PY
             ./scripts/build_pose_batch.sh
         fi
     fi
-    if grep -Eq 'cuda_preprocess:[[:space:]]+true' "$2" &&
-       [[ ! -e build/cuda_preprocess.so || native/cuda_preprocess.cu -nt build/cuda_preprocess.so ]]; then
-        ./scripts/build_cuda_preprocess.sh
+    if grep -Eq 'backend:[[:space:]]+tensorrt' "$2"; then
+        decode="custom_vision/_fuel_decode$("$py" -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')"
+        if [[ ! -e "$decode" || ! -s build/fuel_decode.sources ]] ||
+           ! sha256sum -c --quiet build/fuel_decode.sources; then
+            ./scripts/build_fuel_decode.sh
+        fi
+    fi
+    if grep -Eq 'cuda_preprocess:[[:space:]]+true' "$2"; then
+        # Release archives use normalized mtimes. Rebuild an older installed
+        # kernel even if its binary is newer than the extracted source.
+        if [[ ! -e build/cuda_preprocess.so || ! -s build/cuda_preprocess.sources ]] ||
+           ! sha256sum -c --quiet build/cuda_preprocess.sources; then
+            ./scripts/build_cuda_preprocess.sh
+        fi
     fi
     ;;
   brio)

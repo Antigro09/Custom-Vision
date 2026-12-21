@@ -64,5 +64,8 @@ offseason's game year does not establish support.
 Synthetic field-layout configuration is frozen so CPU/OpenCV roundoff cannot
 change its public configuration revision during regeneration. Geometry is still
 solved through the production code; golden strings remain exact and full-precision
-typed geometry comparisons allow tiny platform roundoff. These inputs are
+typed geometry comparisons allow tiny platform roundoff. For the front-facing
+synthetic ambiguity case, roll below 1e-12 degrees uses a fixed negative zero
+in the fixture generator to keep the signed zero identical on ARM and macOS.
+The runtime receives no such correction. These inputs are
 synthetic, with no surveyed field or measured physical calibration claim.

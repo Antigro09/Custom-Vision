@@ -271,3 +271,20 @@ def test_schema_valid_but_incoherent_compact_targets_are_rejected_at_wire_bounda
     VALIDATOR.validate(invalid)
     with pytest.raises(ValueError):
         wire_packet(invalid)
+
+
+def test_dense_fuel_legacy_json_and_metric_group_rejection():
+    sample = fixture("objects_compact_covariance_selection")
+    extra = {"bbox_xyxy":[8.,10.,28.,30.], "class_id":0, "label":"fuel", "confidence":.8}
+    sample["detections"].extend([dict(extra) for _ in range(300)])
+    sample["detections"].append(dict(extra, ball_count=60, confidence_kind="max_member_score"))
+    wire = wire_packet(sample)
+    VALIDATOR.validate(wire)
+    assert wire["detections"][-1]["ball_count"] == 60
+    assert len(wire["detections"]) == len(sample["detections"])
+    wire["detections"][-1]["ball_count"] = 0
+    assert not VALIDATOR.is_valid(wire)
+    measured = next(d for d in sample["detections"] if d.get("robot_relative", {}).get("valid"))
+    measured["ball_count"] = 3
+    with pytest.raises(ValueError, match="metric track"):
+        wire_packet(sample)

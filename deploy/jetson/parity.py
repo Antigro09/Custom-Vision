@@ -1,5 +1,4 @@
 """Compare the installed Jetson candidate with the laptop reference on identical frames."""
-from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -9,7 +8,7 @@ import sys
 def boxes(row):
     w, h = row["image_wh"]
     values = row["boxes_xyxy"]
-    if (not 0 < w <= 16384 or not 0 < h <= 16384 or len(values) > 12
+    if (not 0 < w <= 16384 or not 0 < h <= 16384
             or len(values) != sum(row["tp_fp_fn"][:2]) or len(row["scores"]) != len(values)):
         raise ValueError("Invalid prediction counts or dimensions")
     for a, b, c, d in values:
@@ -24,27 +23,58 @@ def overlap(a, b):
     return intersection/(area(a)+area(b)-intersection)
 
 
+def assignment(ious):
+    """Maximum total IoU via shortest augmenting paths (square Hungarian algorithm)."""
+    size = len(ious)
+    # Index 0 is a sentinel for the current free row. Potentials are for
+    # minimum cost, so use negative IoU. Storage beyond the input is linear.
+    left = [0.0] * (size+1)
+    right = [0.0] * (size+1)
+    owner = [0] * (size+1)
+    previous = [0] * (size+1)
+    for row in range(1, size+1):
+        owner[0] = row
+        col = 0
+        costs = [math.inf] * (size+1)
+        used = [False] * (size+1)
+        while owner[col]:
+            used[col] = True
+            i = owner[col]
+            delta, step = math.inf, 0
+            for j in range(1, size+1):
+                if used[j]:
+                    continue
+                change = -ious[i-1][j-1] - left[i] - right[j]
+                if change < costs[j]:
+                    costs[j], previous[j] = change, col
+                if costs[j] < delta:
+                    delta, step = costs[j], j
+            if not math.isfinite(delta):
+                raise ValueError("Invalid matching cost")
+            for j in range(size+1):
+                if used[j]:
+                    left[owner[j]] += delta
+                    right[j] -= delta
+                else:
+                    costs[j] -= delta
+            col = step
+        while col:
+            before = previous[col]
+            owner[col] = owner[before]
+            col = before
+    order = [0] * size
+    for j in range(1, size+1):
+        order[owner[j]-1] = j-1
+    return order
+
+
 def matched(ref, candidate):
-    """Small exact one-to-one assignment. Reordering equal-confidence boxes is harmless."""
+    """One-to-one assignment without a count ceiling or exponential search."""
     a, b = boxes(ref), boxes(candidate)
     if ref["image_wh"] != candidate["image_wh"] or len(a) != len(b):
         raise ValueError("Unequal frame or box counts")
-    ious = [[overlap(x,y) for y in b] for x in a]
-
-    @lru_cache(None)
-    def best(mask):
-        i = mask.bit_count()
-        if i == len(a):
-            return 0., ()
-        proposals = []
-        for j in range(len(b)):
-            if mask & (1 << j):
-                continue
-            score, tail = best(mask | (1 << j))
-            proposals.append((score+ious[i][j], (j,)+tail))
-        return max(proposals)
-
-    for i, j in enumerate(best(0)[1]):
+    ious = [[overlap(x, y) for y in b] for x in a]
+    for i, j in enumerate(assignment(ious)):
         x, y = a[i], b[j]
         center = math.hypot(x[0]+x[2]-y[0]-y[2],x[1]+x[3]-y[1]-y[3])/2
         yield ious[i][j], center

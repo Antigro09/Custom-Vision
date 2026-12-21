@@ -11,6 +11,34 @@ Start with the [Jetson bring-up](../deploy/jetson/README.md). Open one camera pr
 
 The [Java guide](../../Custom-Vision-Java/docs/SEASON.md) covers `getClosestFieldObject("fuel", estimator::sampleAt)` and the [tag-free motion experiment](../deploy/jetson/README.md#java-and-experimental-tag-free-tracking). A measured start and capture-time robot pose are enough to place a ball on a local map. Wheel slip and visual odometry error accumulate between known references. Keep the depth clearance check separate from target detection.
 
+## How a pile appears on the dashboard
+
+Enable **Group nearby FUEL balls** in the object settings or set `settings.group_fuel: true`.
+A group has one enclosing box and a `ball_count` for the visible detections.
+The grouping radius is 0.65 times the larger box dimension. A pair connects
+if their radii overlap and the size ratio is at most 1.8. Connections can
+form a chain. A lone ball keeps its original box. The group confidence is
+the highest member score. Touching rows can join, and hidden balls cannot
+be counted reliably. Keep individual labels when training this model.
+
+For ordinary pixel-only detection the Jetson combines the numeric boxes before
+Python object construction, geometry, drawing and transport. The model sees
+the full frame once, independent of ball count. **Recheck distant piles**
+(`refine_small_fuel`) can run one additional pass containing several magnified
+regions when small candidates are ambiguous. The normal score threshold still
+applies. **Check yellow fill and shape** (`check_fuel_shape`) can reject
+non-round or poorly filled detections before grouping. Both switches need a
+grouped, single-class raw FUEL export. Validate the shape check under local
+lighting. See the [two-camera results](FUEL-BENCH.md) for timings and known
+misses.
+
+A calibrated range, stereo
+or segmentation pipeline keeps individual detections for correspondence and
+only combines the preview. Never infer range from the width of a pile.
+Disable grouping to inspect the underlying boxes. For a direct cluster model,
+collect separate group labels, test precision on loose balls, and measure
+the result against this baseline before changing the network.
+
 ## 1. Identify the camera before designing around it
 
 The [MMlove listing B0D8T3ZSL4](https://www.amazon.com/dp/B0D8T3ZSL4) is an identifier. USB packing, resolution, timing, color, rectification and field of view remain unconfirmed. On the Jetson, run `python -m custom_vision.stereo_setup inspect`. Cover each lens separately and move an object across both views. Check the actual simultaneous exposure and left/right order. Two Linux nodes can also be different functions of one device.
@@ -103,10 +131,10 @@ PY=.venv-export/bin/python
 "$PY" scripts/train_yolo.py --data data/augmented-fuel/fuel.yaml --weights data/training/fuel-public-v1/weights/best.pt \
   --name fuel-aug-v2 --device mps --epochs 32 --batch 8 --imgsz 640
 "$PY" scripts/export_yolo.py --weights data/training/fuel-aug-v2/weights/best.pt \
-  --output-dir models/fuel-512 --max-detections 256 --raw-topk --width 512 --height 512
-"$PY" scripts/evaluate_fuel.py --model models/fuel-512/best.onnx --data data/augmented-fuel
+  --output-dir models/fuel-512-full --raw-full --width 512 --height 320
+"$PY" scripts/evaluate_fuel.py --model models/fuel-512-full/best.onnx --data data/augmented-fuel
 ```
 
-The second stage uses the 44 training photos and 144 train-only composite images including 36 negatives. At confidence 0.50 and IoU 0.50, the exported model recovered **22 of 23** labeled balls with zero extra boxes on nine validation photos from the same venue. It found 3/3 on single-ball photos and 19/20 on multi-ball photos. It also produced zero boxes on 32 artificial distractor frames. Those results guided model choice and do not estimate deployment performance. The 512×512 model returns 256 one-class candidates in a 1×5×256 tensor. Host NMS retains at most 12. The laptop CPU reference timed at 17.93 ms median and 20.23 ms p95 for the warm detector on this small mix. Camera, stereo, transport and controls are additional.
+The second stage uses the 44 training photos and 144 train-only composite images including 36 negatives. At confidence 0.50 and IoU 0.50, the exported model recovered **22 of 23** labeled balls with zero extra boxes on nine validation photos from the same venue. It found 3/3 on single-ball photos and 19/20 on multi-ball photos. It also produced zero boxes on 32 artificial distractor frames. Those results guided model choice and do not estimate deployment performance. The 512 × 320 full head outputs 1 × 5 × 3,360. It preserves the 512 × 288 image content at 720p and removes 192 rows of square padding. At 1280 × 800, all 320 rows carry image content. The image scale is unchanged. The active pipeline has no fixed detection count or TopK operation. Resolution, occlusion, confidence, suppression and transport capacity still matter. See the [two-camera results](FUEL-BENCH.md) for the matched comparisons and distant-ball limitations.
 
 For real footage repeat training with `--data data/team-v1/fuel.yaml`, `--weights data/training/fuel-aug-v2/weights/best.pt` and a new name. Export a new model folder, evaluate with `--data data/team-v1` and compare against the original on the same team validation groups. Freeze model and thresholds before the final test. Inspect counting errors in dense clusters, per-range recall, empty-frame false alarms and p95 position error. Rebuild and measure TensorRT on the actual Jetson. The public evaluation bundle deliberately accepts only the pinned public split. Never silently replace those reference photos with team data.

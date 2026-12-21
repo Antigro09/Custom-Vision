@@ -80,8 +80,12 @@ def main():
     p.add_argument('--output-dir',type=Path,required=True)
     p.add_argument('--width',type=int,default=640)
     p.add_argument('--height',type=int,default=640)
-    p.add_argument('--max-detections',type=int,default=64)
-    p.add_argument('--raw-topk',action='store_true',help='Single-class fuel: one-to-many head with on-device TopK and CPU NMS')
+    p.add_argument('--max-detections',type=int,default=64,
+                   help='Legacy TopK or end-to-end exports only. Ignored for the full FUEL head.')
+    head = p.add_mutually_exclusive_group()
+    head.add_argument('--raw-full',action='store_true',help='Return every one-to-many FUEL candidate, without TopK')
+    head.add_argument('--raw-topk',action='store_true',help='Reproduce a legacy fixed TopK export for comparison')
+    head.add_argument('--end-to-end',action='store_true',help='Use the model-specific end-to-end head')
     p.add_argument('--build-engine',action='store_true')
     args=p.parse_args()
     if not args.weights.is_file(): p.error('weights must be an existing trusted checkpoint')
@@ -99,14 +103,17 @@ def main():
     model=YOLO(str(checkpoint))
     if model.task not in ('detect','segment'): p.error('Only object detection and instance segmentation are supported')
     model_name=type(model.model.model[-1]).__name__
-    if args.raw_topk and (model.task!='detect' or list(model.names.values())!=['fuel']):
-        p.error('--raw-topk requires one detection class named fuel')
+    is_fuel = model.task == 'detect' and list(model.names.values()) == ['fuel']
+    if (args.raw_topk or args.raw_full) and not is_fuel:
+        p.error('Raw export requires one detection class named fuel')
+    raw = is_fuel and not args.end_to_end
     # In the pinned exporter nms=None selects raw xywh, nms=False selects one-to-one.
     # FP32 I/O, fixed batch1. TensorRT selects
     # FP16 internal kernels later. No package auto-installs or system changes.
     exported=Path(model.export(format='onnx',imgsz=[args.height,args.width],batch=1,
-                              dynamic=False,simplify=False,opset=17,nms=None if args.raw_topk else False,
-                              quantize=None,device='cpu',max_det=args.max_detections))
+                              dynamic=False,simplify=False,opset=17,nms=None if raw else False,
+                              quantize=None,device='cpu',
+                              **({} if raw and not args.raw_topk else {"max_det": args.max_detections})))
     import onnx
     graph=onnx.load(str(exported));onnx.checker.check_model(graph)
     if args.raw_topk:
@@ -118,14 +125,18 @@ def main():
     onnx.save(graph,str(exported))
     inputs={node.name:[dim.dim_value for dim in node.type.tensor_type.shape.dim] for node in graph.graph.input}
     outputs={node.name:[dim.dim_value for dim in node.type.tensor_type.shape.dim] for node in graph.graph.output}
-    if args.raw_topk:
+    if raw:
         if list(inputs.values())!=[[1,3,args.height,args.width]]:
             raise ValueError('Unexpected input dimensions')
+        if not args.raw_topk:
+            anchors = sum((args.width // stride) * (args.height // stride) for stride in (8, 16, 32))
+            if list(outputs.values()) != [[1, 5, anchors]] or any(node.op_type == "TopK" for node in graph.graph.node):
+                raise ValueError("Expected every raw FUEL anchor with no TopK operator")
     else:
         validate_export_shapes(inputs,outputs,model.task,[args.width,args.height])
     labels=[model.names[index] for index in range(len(model.names))]
-    metadata={'ultralytics_version':ultralytics.__version__,'task':model.task,'output_format':'yolov8_raw' if args.raw_topk else 'yolo26_end2end',
-              'branch':'one_to_many_topk' if args.raw_topk else 'one_to_one',
+    metadata={'ultralytics_version':ultralytics.__version__,'task':model.task,'output_format':'yolov8_raw' if raw else 'yolo26_end2end',
+              'branch':'one_to_many_topk' if args.raw_topk else ('one_to_many_full' if raw else 'one_to_one'),
               'input_size':[args.width,args.height],'labels':labels,'head_type':model_name,'outputs':outputs,
               'weights_sha256':hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
               'onnx_sha256':hashlib.sha256(exported.read_bytes()).hexdigest(),

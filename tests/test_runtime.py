@@ -846,7 +846,8 @@ def test_brio_profile_reports_paired_samples_without_network_or_preview(monkeypa
     assert tags["camera"] == objects["camera"]
     assert cfg["parallel_pair"] and not cfg["networktables"]["enabled"]
     assert tags["camera"]["controls"] == {"auto_exposure": 3, "exposure_dynamic_framerate": 0}
-    assert objects["settings"]["input_size"] == [512, 512]
+    assert objects["settings"]["input_size"] == [512, 320]
+    assert objects["settings"]["group_fuel"]
     assert tags["settings"]["quad_decimate"] == 2.
     frames = [np.zeros((24, 32, 3), np.uint8)] * 7
     camera = FakeCamera((True, image) for image in frames)

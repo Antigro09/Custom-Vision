@@ -27,25 +27,30 @@ def source_shape(camera):
 class CudaPreprocess:
 
     def __init__(self, engine, probe, reference, *, graph=True):
-        if engine.input_shape != (1, 3, 512, 512) or engine.input_dtype != np.float32:
-            raise ValueError("CUDA preprocessing requires a static 512 x 512 FP32 input")
-        if probe.shape not in INPUT_SHAPES or probe.dtype != np.uint8:
-            raise ValueError("Expected uint8 BGR at 1280 x 720 or 1280 x 800")
+        if engine.input_shape not in ((1, 3, 512, 512), (1, 3, 320, 512)) or engine.input_dtype != np.float32:
+            raise ValueError("CUDA preprocessing requires a static 512 x 512 or 512 x 320 FP32 input")
+        if (probe.shape not in INPUT_SHAPES and probe.shape != (engine.input_shape[2], 512, 3)) or probe.dtype != np.uint8:
+            raise ValueError("Expected uint8 BGR camera image or a network-sized crop view")
         self.shape = probe.shape
         self.cuda = engine._cuda
         self.stream = engine._stream
         self.plan = ct.c_void_p()
-        # Reuse the larger pinned FP32 host input as mapped camera staging.
+        self.net_height = engine.input_shape[2]
+        # Only the packed tensor is sent to the device. The host-side backing
+        # allocation can also accommodate a full camera image before packing.
         host = engine._host[engine.input_name]
-        self.staging = host.view(np.uint8).reshape(-1)[:probe.size].reshape(self.shape)
+        self.staging = engine.camera_staging(self.shape)
         self.mapped = ct.c_void_p()
         self.target = engine._device[engine.input_name]
         kernel = Path(__file__).resolve().parents[1] / 'build' / 'cuda_preprocess.so'
         if not kernel.is_file():
             raise RuntimeError("Build the optional Jetson kernel with scripts/build_cuda_preprocess.sh")
-        self.pack = ct.CDLL(str(kernel)).cuda_preprocess_v1
+        try:
+            self.pack = ct.CDLL(str(kernel)).cuda_preprocess_v2
+        except AttributeError as exc:
+            raise RuntimeError("Rebuild the CUDA kernel with scripts/build_cuda_preprocess.sh") from exc
         ptr, ref = ct.c_void_p, ct.POINTER(ct.c_void_p)
-        self.pack.argtypes = [ptr, ptr, ptr, ct.c_int, ct.c_int]
+        self.pack.argtypes = [ptr, ptr, ptr, ct.c_int, ct.c_int, ct.c_int]
         self.pack.restype = ct.c_int
         for function, signature in (
             ("cudaHostGetDevicePointer", [ref, ptr, ct.c_uint]),
@@ -91,7 +96,7 @@ class CudaPreprocess:
 
     def _pack(self):
         height, width = self.shape[:2]
-        self.cuda.check(self.pack(self.mapped, self.target, self.stream, width, height),
+        self.cuda.check(self.pack(self.mapped, self.target, self.stream, width, height, self.net_height),
                         "pack camera frame")
 
     def submit(self, frame, enqueue):

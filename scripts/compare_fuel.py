@@ -41,9 +41,14 @@ def cases(root):
 def predictor(path):
     manifest = json.loads(path.with_suffix(".json").read_text())
     if (hashlib.sha256(path.read_bytes()).hexdigest() != manifest["onnx_sha256"]
-            or manifest["branch"] != "one_to_many_topk" or manifest["labels"] != ["fuel"]):
-        raise ValueError("Expected a verified single-class TopK FUEL graph")
+            or manifest["branch"] not in ("one_to_many_topk", "one_to_many_full") or manifest["labels"] != ["fuel"]):
+        raise ValueError("Expected a verified single-class raw FUEL graph")
     graph = onnx.load(path)
+    if manifest["branch"] == "one_to_many_full":
+        if any(node.op_type == "TopK" for node in graph.graph.node):
+            raise ValueError("Unexpected TopK in full head")
+        from scripts.benchmark_clusters import runtime
+        return runtime(path, None, 720, False)[0]
     gather = graph.graph.node[-1]
     if gather.op_type != "Gather" or gather.output[0] != "fuel_candidates":
         raise ValueError("Missing export candidate layer")
@@ -61,7 +66,7 @@ def predictor(path):
         # Verify rank, confidence order, and all retained post-NMS detections.
         np.testing.assert_allclose(bounded[0,4], np.sort(raw[0,4])[::-1][:bounded.shape[-1]])
         def decode(arr):
-            return decode_yolo_output(arr, ["fuel"], transform, .5, max_detections=12,
+            return decode_yolo_output(arr, ["fuel"], transform, .5,
                                       output_format=manifest["output_format"])
         selected = decode(bounded)
         if selected != decode(raw):
@@ -92,7 +97,7 @@ def main():
     args = cli.parse_args()
     settings = yaml.safe_load((ROOT/"config/jetson-track.yaml").read_text())["pipelines"][0]["settings"]
     cv2.setNumThreads(1)
-    results = {"hsv": report(ObjectPipeline(dict(settings,max_detections=12)).process, args.data)}
+    results = {"hsv": report(ObjectPipeline(dict(settings, group_fuel=False)).process, args.data)}
     for path in args.models:
         results[str(path)] = report(predictor(path), args.data)
     args.report.write_text(json.dumps(results, indent=2)+"\n")

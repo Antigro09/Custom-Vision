@@ -9,7 +9,7 @@ from .localization import CV_TO_NWU, _rpy_rotation
 from .practice import signature, timing
 
 UNKNOWN, CLEAR, BLOCKED = 0, 1, 2
-MAX_BALLS, MAX_OBSTACLES = 16, 12
+MAX_OBSTACLES = 12
 
 
 def compact_frame(payload, pickup):
@@ -28,8 +28,6 @@ def compact_frame(payload, pickup):
                 continue
             x0, y0, x1, y1 = detection["bbox_xyxy"]
             pixels.extend(((x0+x1)*.5, (y0+y1)*.5, x1-x0, y1-y0, detection["confidence"]))
-            if len(pixels) == MAX_BALLS * 5:
-                break
         if pickup["mode"] == "metric" and revision:
             mode = 1
             if verified:
@@ -46,8 +44,6 @@ def compact_frame(payload, pickup):
                 targets.extend((target["track_id"], *target["translation_m"],
                                 target["uncertainty"]["max_position_std_m"],
                                 target["confidence"], target["track_observations"]))
-                if len(targets) == MAX_BALLS * 7:
-                    break
     return [1, signature(payload["boot_id"]), payload["packet_seq"], capture, sigma_us, revision,
             mode, guard, w, h, len(pixels)//5, len(targets)//7, len(obstacles)//3,
             *pixels, *targets, *obstacles]
