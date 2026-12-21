@@ -45,21 +45,21 @@ def sources(folder, rows):
         yield r, path, stamp, r["start"]
 
 
-def check(group, folder):
-    verify_models()
+def check(group, folder, *, paths=PATHS, frozen=FROZEN, version="v7", source=sources):
+    verify_models(paths, frozen)
     cv2.setNumThreads(2)
     scores, rows = load(folder)
-    if scores["sha256"] != FROZEN:
+    if scores["sha256"] != frozen:
         raise ValueError("Incorrect video predictions")
-    cfg = config_for(PATHS["v7"], FROZEN["v7"], group)
+    cfg = config_for(paths[version], frozen[version], group)
     detector = ObjectPipeline(dict(cfg, temporal_robots=True))
     errors = []
     try:
-        for i, (r, path, stamp, reset) in enumerate(sources(folder, rows)):
+        for i, (r, path, stamp, reset) in enumerate(source(folder, rows)):
             if reset:
                 detector.robot_tracks.reset()
             hits = detector.process(cv2.imread(str(path)), captured=stamp)
-            ref = r["v7_spatial" if folder == SPATIAL else "v7_tracks"]
+            ref = r[version + ("_spatial" if folder == SPATIAL else "_tracks")]
             if group:
                 ref = group_fuel(ref, *r["size"])
             if folder == SPATIAL:

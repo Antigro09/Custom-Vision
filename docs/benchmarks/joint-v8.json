@@ -1,0 +1,1298 @@
+{
+  "scope": "Offline desktop comparison. Overlapping trials. No Jetson or hardware verification.",
+  "models": {
+    "v5": "440bf66f6c6a0ed2c8b12a66227d95bd157559882ce9b3a8fcdfdee9bf29f9db",
+    "v7": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc",
+    "v8": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86"
+  },
+  "training": {
+    "profile": "occlusion-v8",
+    "v7": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc",
+    "recipe": {
+      "width": 64,
+      "updates": 1140,
+      "batch": 1600,
+      "drop": 0.29,
+      "lr": 0.003,
+      "prior": 0.245,
+      "power": 0.03,
+      "replay": 0.38,
+      "mix": 0.06,
+      "seed": 8186,
+      "taps": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "quality_start": 0.355,
+      "quality_end": 0.72,
+      "relative_mix": 0.19,
+      "exponent": 1.15,
+      "positive": 1.14,
+      "density_power": 0.33,
+      "color_weight": 0.25,
+      "group_power": 0.85
+    },
+    "training_views": 15811,
+    "fit_sha256": "6ce8ac0551def768e12db84245acbbeef4e2949ad24b133b466435c12efe7f1c",
+    "feature_hash": "66746b97d4e84384a3ec2bcbf04118c4e2592e0120ea78848bed964b17a9efdd",
+    "learned_sha256": "77da4069524b0ec136f989d7880791544479f6c05e097f02c13fcff551b78cbd",
+    "mix": [
+      0.125,
+      0.15,
+      0
+    ],
+    "bias": [
+      -0.02,
+      0,
+      -0.04
+    ],
+    "development": "Historical onboard except Q67, WPI 360, practice and synthetic blur. No continuous replay tuning."
+  },
+  "historical": {
+    "frames": 1913,
+    "frames_sha256": "1011a27bf880b4a4436a925410bea9b8a2213668c315dfd871a55a1a33802b06",
+    "identical_fuel_and_geometry": 1913,
+    "desktop_forward_decode_ms_p50_p95": {
+      "v5": [
+        25.33025003504008,
+        42.674300190992646
+      ],
+      "v7": [
+        26.13987505901605,
+        44.05531643424183
+      ],
+      "v8": [
+        26.994624990038574,
+        45.87937500327821
+      ]
+    },
+    "opencv": {
+      "individual": {
+        "matched": 1913,
+        "fuel_reference_boxes": 6147,
+        "fuel_app_boxes": 6147,
+        "robot_reference_boxes": 1384,
+        "robot_app_boxes": 1384,
+        "clusters": 0
+      },
+      "grouped": {
+        "matched": 1913,
+        "fuel_reference_boxes": 3623,
+        "fuel_app_boxes": 3623,
+        "robot_reference_boxes": 1384,
+        "robot_app_boxes": 1384,
+        "clusters": 768
+      }
+    },
+    "panels": {
+      "color_practice": {
+        "fuel": {
+          "v5": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904
+          },
+          "v7": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904
+          },
+          "v8": {
+            "frames": 1053,
+            "tp": 4857,
+            "fp": 273,
+            "fn": 1044,
+            "precision": 0.9467836257309942,
+            "recall": 0.8230808337569904
+          }
+        },
+        "robot": {
+          "v5": {
+            "frames": 85,
+            "tp": 9,
+            "fp": 34,
+            "fn": 34,
+            "precision": 0.20930232558139536,
+            "recall": 0.20930232558139536
+          },
+          "v7": {
+            "frames": 85,
+            "tp": 19,
+            "fp": 35,
+            "fn": 24,
+            "precision": 0.35185185185185186,
+            "recall": 0.4418604651162791
+          },
+          "v8": {
+            "frames": 85,
+            "tp": 18,
+            "fp": 38,
+            "fn": 25,
+            "precision": 0.32142857142857145,
+            "recall": 0.4186046511627907
+          }
+        }
+      },
+      "fourteen_matches": {
+        "fuel": {
+          "v5": {
+            "frames": 323,
+            "tp": 0,
+            "fp": 16,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": null
+          },
+          "v7": {
+            "frames": 323,
+            "tp": 0,
+            "fp": 16,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": null
+          },
+          "v8": {
+            "frames": 323,
+            "tp": 0,
+            "fp": 16,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": null
+          }
+        },
+        "robot": {
+          "v5": {
+            "frames": 323,
+            "tp": 134,
+            "fp": 46,
+            "fn": 187,
+            "precision": 0.7444444444444445,
+            "recall": 0.4174454828660436
+          },
+          "v7": {
+            "frames": 323,
+            "tp": 141,
+            "fp": 44,
+            "fn": 180,
+            "precision": 0.7621621621621621,
+            "recall": 0.4392523364485981
+          },
+          "v8": {
+            "frames": 323,
+            "tp": 142,
+            "fp": 43,
+            "fn": 179,
+            "precision": 0.7675675675675676,
+            "recall": 0.4423676012461059
+          }
+        }
+      },
+      "expanded": {
+        "fuel": {
+          "v5": {
+            "frames": 521,
+            "tp": 0,
+            "fp": 25,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": null
+          },
+          "v7": {
+            "frames": 521,
+            "tp": 0,
+            "fp": 25,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": null
+          },
+          "v8": {
+            "frames": 521,
+            "tp": 0,
+            "fp": 25,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": null
+          }
+        },
+        "robot": {
+          "v5": {
+            "frames": 521,
+            "tp": 225,
+            "fp": 68,
+            "fn": 277,
+            "precision": 0.7679180887372014,
+            "recall": 0.448207171314741
+          },
+          "v7": {
+            "frames": 521,
+            "tp": 233,
+            "fp": 71,
+            "fn": 269,
+            "precision": 0.7664473684210527,
+            "recall": 0.4641434262948207
+          },
+          "v8": {
+            "frames": 521,
+            "tp": 233,
+            "fp": 72,
+            "fn": 269,
+            "precision": 0.7639344262295082,
+            "recall": 0.4641434262948207
+          }
+        }
+      },
+      "panorama": {
+        "robot": {
+          "v5": {
+            "frames": 70,
+            "tp": 37,
+            "fp": 10,
+            "fn": 43,
+            "precision": 0.7872340425531915,
+            "recall": 0.4625
+          },
+          "v7": {
+            "frames": 70,
+            "tp": 38,
+            "fp": 12,
+            "fn": 42,
+            "precision": 0.76,
+            "recall": 0.475
+          },
+          "v8": {
+            "frames": 70,
+            "tp": 38,
+            "fp": 12,
+            "fn": 42,
+            "precision": 0.76,
+            "recall": 0.475
+          }
+        }
+      },
+      "bare-base-v5": {
+        "fuel": {
+          "v5": {
+            "frames": 46,
+            "tp": 292,
+            "fp": 8,
+            "fn": 33,
+            "precision": 0.9733333333333334,
+            "recall": 0.8984615384615384
+          },
+          "v7": {
+            "frames": 46,
+            "tp": 292,
+            "fp": 8,
+            "fn": 33,
+            "precision": 0.9733333333333334,
+            "recall": 0.8984615384615384
+          },
+          "v8": {
+            "frames": 46,
+            "tp": 292,
+            "fp": 8,
+            "fn": 33,
+            "precision": 0.9733333333333334,
+            "recall": 0.8984615384615384
+          }
+        },
+        "robot": {
+          "v5": {
+            "frames": 46,
+            "tp": 0,
+            "fp": 25,
+            "fn": 21,
+            "precision": 0.0,
+            "recall": 0.0
+          },
+          "v7": {
+            "frames": 46,
+            "tp": 7,
+            "fp": 22,
+            "fn": 14,
+            "precision": 0.2413793103448276,
+            "recall": 0.3333333333333333
+          },
+          "v8": {
+            "frames": 46,
+            "tp": 6,
+            "fp": 21,
+            "fn": 15,
+            "precision": 0.2222222222222222,
+            "recall": 0.2857142857142857
+          }
+        }
+      },
+      "practice-mixed-v5": {
+        "fuel": {
+          "v5": {
+            "frames": 39,
+            "tp": 449,
+            "fp": 17,
+            "fn": 153,
+            "precision": 0.9635193133047211,
+            "recall": 0.7458471760797342
+          },
+          "v7": {
+            "frames": 39,
+            "tp": 449,
+            "fp": 17,
+            "fn": 153,
+            "precision": 0.9635193133047211,
+            "recall": 0.7458471760797342
+          },
+          "v8": {
+            "frames": 39,
+            "tp": 449,
+            "fp": 17,
+            "fn": 153,
+            "precision": 0.9635193133047211,
+            "recall": 0.7458471760797342
+          }
+        },
+        "robot": {
+          "v5": {
+            "frames": 39,
+            "tp": 9,
+            "fp": 9,
+            "fn": 13,
+            "precision": 0.5,
+            "recall": 0.4090909090909091
+          },
+          "v7": {
+            "frames": 39,
+            "tp": 12,
+            "fp": 13,
+            "fn": 10,
+            "precision": 0.48,
+            "recall": 0.5454545454545454
+          },
+          "v8": {
+            "frames": 39,
+            "tp": 12,
+            "fp": 17,
+            "fn": 10,
+            "precision": 0.41379310344827586,
+            "recall": 0.5454545454545454
+          }
+        }
+      }
+    }
+  },
+  "snapshots": {
+    "champs-practice": {
+      "v5": {
+        "frames": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": null,
+        "recall": 0.0
+      },
+      "v7": {
+        "frames": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": null,
+        "recall": 0.0
+      },
+      "v8": {
+        "frames": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": null,
+        "recall": 0.0
+      }
+    },
+    "maryward": {
+      "v5": {
+        "frames": 7,
+        "tp": 1,
+        "fp": 1,
+        "fn": 5,
+        "precision": 0.5,
+        "recall": 0.16666666666666666
+      },
+      "v7": {
+        "frames": 7,
+        "tp": 1,
+        "fp": 1,
+        "fn": 5,
+        "precision": 0.5,
+        "recall": 0.16666666666666666
+      },
+      "v8": {
+        "frames": 7,
+        "tp": 1,
+        "fp": 1,
+        "fn": 5,
+        "precision": 0.5,
+        "recall": 0.16666666666666666
+      }
+    }
+  },
+  "stress": {
+    "brightness_60pct": {
+      "expanded": {
+        "v5": {
+          "frames": 521,
+          "tp": 218,
+          "fp": 90,
+          "fn": 284,
+          "precision": 0.7077922077922078,
+          "recall": 0.4342629482071713
+        },
+        "v7": {
+          "frames": 521,
+          "tp": 229,
+          "fp": 98,
+          "fn": 273,
+          "precision": 0.7003058103975535,
+          "recall": 0.45617529880478086
+        },
+        "v8": {
+          "frames": 521,
+          "tp": 228,
+          "fp": 97,
+          "fn": 274,
+          "precision": 0.7015384615384616,
+          "recall": 0.4541832669322709
+        }
+      },
+      "panorama": {
+        "v5": {
+          "frames": 70,
+          "tp": 36,
+          "fp": 14,
+          "fn": 44,
+          "precision": 0.72,
+          "recall": 0.45
+        },
+        "v7": {
+          "frames": 70,
+          "tp": 37,
+          "fp": 18,
+          "fn": 43,
+          "precision": 0.6727272727272727,
+          "recall": 0.4625
+        },
+        "v8": {
+          "frames": 70,
+          "tp": 37,
+          "fp": 18,
+          "fn": 43,
+          "precision": 0.6727272727272727,
+          "recall": 0.4625
+        }
+      },
+      "bare-base-v5": {
+        "v5": {
+          "frames": 46,
+          "tp": 1,
+          "fp": 29,
+          "fn": 20,
+          "precision": 0.03333333333333333,
+          "recall": 0.047619047619047616
+        },
+        "v7": {
+          "frames": 46,
+          "tp": 6,
+          "fp": 23,
+          "fn": 15,
+          "precision": 0.20689655172413793,
+          "recall": 0.2857142857142857
+        },
+        "v8": {
+          "frames": 46,
+          "tp": 5,
+          "fp": 22,
+          "fn": 16,
+          "precision": 0.18518518518518517,
+          "recall": 0.23809523809523808
+        }
+      },
+      "practice-mixed-v5": {
+        "v5": {
+          "frames": 39,
+          "tp": 7,
+          "fp": 14,
+          "fn": 15,
+          "precision": 0.3333333333333333,
+          "recall": 0.3181818181818182
+        },
+        "v7": {
+          "frames": 39,
+          "tp": 9,
+          "fp": 18,
+          "fn": 13,
+          "precision": 0.3333333333333333,
+          "recall": 0.4090909090909091
+        },
+        "v8": {
+          "frames": 39,
+          "tp": 9,
+          "fp": 17,
+          "fn": 13,
+          "precision": 0.34615384615384615,
+          "recall": 0.4090909090909091
+        }
+      }
+    },
+    "horizontal_3px": {
+      "expanded": {
+        "v5": {
+          "frames": 521,
+          "tp": 178,
+          "fp": 59,
+          "fn": 324,
+          "precision": 0.7510548523206751,
+          "recall": 0.3545816733067729
+        },
+        "v7": {
+          "frames": 521,
+          "tp": 190,
+          "fp": 71,
+          "fn": 312,
+          "precision": 0.7279693486590039,
+          "recall": 0.3784860557768924
+        },
+        "v8": {
+          "frames": 521,
+          "tp": 189,
+          "fp": 71,
+          "fn": 313,
+          "precision": 0.7269230769230769,
+          "recall": 0.37649402390438247
+        }
+      },
+      "panorama": {
+        "v5": {
+          "frames": 70,
+          "tp": 32,
+          "fp": 8,
+          "fn": 48,
+          "precision": 0.8,
+          "recall": 0.4
+        },
+        "v7": {
+          "frames": 70,
+          "tp": 34,
+          "fp": 9,
+          "fn": 46,
+          "precision": 0.7906976744186046,
+          "recall": 0.425
+        },
+        "v8": {
+          "frames": 70,
+          "tp": 35,
+          "fp": 9,
+          "fn": 45,
+          "precision": 0.7954545454545454,
+          "recall": 0.4375
+        }
+      },
+      "bare-base-v5": {
+        "v5": {
+          "frames": 46,
+          "tp": 1,
+          "fp": 19,
+          "fn": 20,
+          "precision": 0.05,
+          "recall": 0.047619047619047616
+        },
+        "v7": {
+          "frames": 46,
+          "tp": 8,
+          "fp": 19,
+          "fn": 13,
+          "precision": 0.2962962962962963,
+          "recall": 0.38095238095238093
+        },
+        "v8": {
+          "frames": 46,
+          "tp": 8,
+          "fp": 16,
+          "fn": 13,
+          "precision": 0.3333333333333333,
+          "recall": 0.38095238095238093
+        }
+      },
+      "practice-mixed-v5": {
+        "v5": {
+          "frames": 39,
+          "tp": 7,
+          "fp": 8,
+          "fn": 15,
+          "precision": 0.4666666666666667,
+          "recall": 0.3181818181818182
+        },
+        "v7": {
+          "frames": 39,
+          "tp": 11,
+          "fp": 10,
+          "fn": 11,
+          "precision": 0.5238095238095238,
+          "recall": 0.5
+        },
+        "v8": {
+          "frames": 39,
+          "tp": 10,
+          "fp": 11,
+          "fn": 12,
+          "precision": 0.47619047619047616,
+          "recall": 0.45454545454545453
+        }
+      }
+    },
+    "horizontal_7px": {
+      "expanded": {
+        "v5": {
+          "frames": 521,
+          "tp": 80,
+          "fp": 24,
+          "fn": 422,
+          "precision": 0.7692307692307693,
+          "recall": 0.1593625498007968
+        },
+        "v7": {
+          "frames": 521,
+          "tp": 93,
+          "fp": 43,
+          "fn": 409,
+          "precision": 0.6838235294117647,
+          "recall": 0.1852589641434263
+        },
+        "v8": {
+          "frames": 521,
+          "tp": 96,
+          "fp": 41,
+          "fn": 406,
+          "precision": 0.7007299270072993,
+          "recall": 0.19123505976095617
+        }
+      },
+      "panorama": {
+        "v5": {
+          "frames": 70,
+          "tp": 18,
+          "fp": 5,
+          "fn": 62,
+          "precision": 0.782608695652174,
+          "recall": 0.225
+        },
+        "v7": {
+          "frames": 70,
+          "tp": 18,
+          "fp": 8,
+          "fn": 62,
+          "precision": 0.6923076923076923,
+          "recall": 0.225
+        },
+        "v8": {
+          "frames": 70,
+          "tp": 18,
+          "fp": 9,
+          "fn": 62,
+          "precision": 0.6666666666666666,
+          "recall": 0.225
+        }
+      },
+      "bare-base-v5": {
+        "v5": {
+          "frames": 46,
+          "tp": 2,
+          "fp": 13,
+          "fn": 19,
+          "precision": 0.13333333333333333,
+          "recall": 0.09523809523809523
+        },
+        "v7": {
+          "frames": 46,
+          "tp": 11,
+          "fp": 9,
+          "fn": 10,
+          "precision": 0.55,
+          "recall": 0.5238095238095238
+        },
+        "v8": {
+          "frames": 46,
+          "tp": 11,
+          "fp": 5,
+          "fn": 10,
+          "precision": 0.6875,
+          "recall": 0.5238095238095238
+        }
+      },
+      "practice-mixed-v5": {
+        "v5": {
+          "frames": 39,
+          "tp": 5,
+          "fp": 7,
+          "fn": 17,
+          "precision": 0.4166666666666667,
+          "recall": 0.22727272727272727
+        },
+        "v7": {
+          "frames": 39,
+          "tp": 6,
+          "fp": 17,
+          "fn": 16,
+          "precision": 0.2608695652173913,
+          "recall": 0.2727272727272727
+        },
+        "v8": {
+          "frames": 39,
+          "tp": 7,
+          "fp": 16,
+          "fn": 15,
+          "precision": 0.30434782608695654,
+          "recall": 0.3181818181818182
+        }
+      }
+    }
+  },
+  "synthetic_fuel_parity": 2028,
+  "video": {
+    "confirm": {
+      "frames": 238,
+      "frames_sha256": "d75fa4701178d1b7eb26e47e8718eed07d03085f39040431a5d7950512de76d0",
+      "runtime": {
+        "model": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86",
+        "individual": 238,
+        "grouped": 238
+      },
+      "panels": {
+        "new": {
+          "v5": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 10,
+            "fn": 22,
+            "precision": 0.7222222222222222,
+            "recall": 0.5416666666666666
+          },
+          "v7": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 9,
+            "fn": 22,
+            "precision": 0.7428571428571429,
+            "recall": 0.5416666666666666
+          },
+          "v8": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 9,
+            "fn": 22,
+            "precision": 0.7428571428571429,
+            "recall": 0.5416666666666666
+          },
+          "v5_spatial": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 9,
+            "fn": 22,
+            "precision": 0.7428571428571429,
+            "recall": 0.5416666666666666
+          },
+          "v7_spatial": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 8,
+            "fn": 21,
+            "precision": 0.7714285714285715,
+            "recall": 0.5625
+          },
+          "v8_spatial": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 8,
+            "fn": 21,
+            "precision": 0.7714285714285715,
+            "recall": 0.5625
+          },
+          "v5_tracks": {
+            "frames": 126,
+            "tp": 26,
+            "fp": 8,
+            "fn": 22,
+            "precision": 0.7647058823529411,
+            "recall": 0.5416666666666666
+          },
+          "v7_tracks": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 7,
+            "fn": 21,
+            "precision": 0.7941176470588235,
+            "recall": 0.5625
+          },
+          "v8_tracks": {
+            "frames": 126,
+            "tp": 27,
+            "fp": 6,
+            "fn": 21,
+            "precision": 0.8181818181818182,
+            "recall": 0.5625
+          }
+        }
+      },
+      "tracker_ms_p50_p95": {
+        "v5": [
+          0.02579152351245284,
+          0.16092674341052768
+        ],
+        "v7": [
+          0.026749505195766687,
+          0.1688874268438667
+        ],
+        "v8": [
+          0.026770925614982843,
+          0.16989988507702947
+        ]
+      },
+      "continuity": {
+        "v5": {
+          "links": 20,
+          "switches": 0,
+          "found_after_gap": 2,
+          "same_id_after_gap": 1
+        },
+        "v7": {
+          "links": 22,
+          "switches": 1,
+          "found_after_gap": 1,
+          "same_id_after_gap": 1
+        },
+        "v8": {
+          "links": 22,
+          "switches": 1,
+          "found_after_gap": 1,
+          "same_id_after_gap": 1
+        }
+      }
+    },
+    "motion": {
+      "frames": 470,
+      "frames_sha256": "017f91f87f4343b29492b90d8eb5817798dbcabfd9fc34846b6117e9f3d0051d",
+      "runtime": {
+        "model": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86",
+        "individual": 470,
+        "grouped": 470
+      },
+      "panels": {
+        "old": {
+          "v5": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 6,
+            "fn": 6,
+            "precision": 0.8064516129032258,
+            "recall": 0.8064516129032258
+          },
+          "v7": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 10,
+            "fn": 6,
+            "precision": 0.7142857142857143,
+            "recall": 0.8064516129032258
+          },
+          "v8": {
+            "frames": 38,
+            "tp": 24,
+            "fp": 11,
+            "fn": 7,
+            "precision": 0.6857142857142857,
+            "recall": 0.7741935483870968
+          },
+          "v5_spatial": {
+            "frames": 38,
+            "tp": 26,
+            "fp": 4,
+            "fn": 5,
+            "precision": 0.8666666666666667,
+            "recall": 0.8387096774193549
+          },
+          "v7_spatial": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 11,
+            "fn": 6,
+            "precision": 0.6944444444444444,
+            "recall": 0.8064516129032258
+          },
+          "v8_spatial": {
+            "frames": 38,
+            "tp": 24,
+            "fp": 12,
+            "fn": 7,
+            "precision": 0.6666666666666666,
+            "recall": 0.7741935483870968
+          },
+          "v5_tracks": {
+            "frames": 38,
+            "tp": 26,
+            "fp": 4,
+            "fn": 5,
+            "precision": 0.8666666666666667,
+            "recall": 0.8387096774193549
+          },
+          "v7_tracks": {
+            "frames": 38,
+            "tp": 25,
+            "fp": 9,
+            "fn": 6,
+            "precision": 0.7352941176470589,
+            "recall": 0.8064516129032258
+          },
+          "v8_tracks": {
+            "frames": 38,
+            "tp": 24,
+            "fp": 11,
+            "fn": 7,
+            "precision": 0.6857142857142857,
+            "recall": 0.7741935483870968
+          }
+        },
+        "new": {
+          "v5": {
+            "frames": 99,
+            "tp": 68,
+            "fp": 23,
+            "fn": 28,
+            "precision": 0.7472527472527473,
+            "recall": 0.7083333333333334
+          },
+          "v7": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 35,
+            "fn": 30,
+            "precision": 0.6534653465346535,
+            "recall": 0.6875
+          },
+          "v8": {
+            "frames": 99,
+            "tp": 65,
+            "fp": 34,
+            "fn": 31,
+            "precision": 0.6565656565656566,
+            "recall": 0.6770833333333334
+          },
+          "v5_spatial": {
+            "frames": 99,
+            "tp": 67,
+            "fp": 17,
+            "fn": 29,
+            "precision": 0.7976190476190477,
+            "recall": 0.6979166666666666
+          },
+          "v7_spatial": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 30,
+            "fn": 30,
+            "precision": 0.6875,
+            "recall": 0.6875
+          },
+          "v8_spatial": {
+            "frames": 99,
+            "tp": 65,
+            "fp": 31,
+            "fn": 31,
+            "precision": 0.6770833333333334,
+            "recall": 0.6770833333333334
+          },
+          "v5_tracks": {
+            "frames": 99,
+            "tp": 67,
+            "fp": 15,
+            "fn": 29,
+            "precision": 0.8170731707317073,
+            "recall": 0.6979166666666666
+          },
+          "v7_tracks": {
+            "frames": 99,
+            "tp": 66,
+            "fp": 23,
+            "fn": 30,
+            "precision": 0.7415730337078652,
+            "recall": 0.6875
+          },
+          "v8_tracks": {
+            "frames": 99,
+            "tp": 64,
+            "fp": 26,
+            "fn": 32,
+            "precision": 0.7111111111111111,
+            "recall": 0.6666666666666666
+          }
+        }
+      },
+      "tracker_ms_p50_p95": {
+        "v5": [
+          0.12993748532608151,
+          0.23364967782981688
+        ],
+        "v7": [
+          0.13766647316515446,
+          0.26789796538650984
+        ],
+        "v8": [
+          0.1405620132572949,
+          0.2633979951497167
+        ]
+      }
+    },
+    "turn": {
+      "frames": 115,
+      "frames_sha256": "f0be369bae9dbbfac9d5bc81f13ce23b37200d0be67650a725cbeb1149b71461",
+      "runtime": {
+        "model": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86",
+        "individual": 115,
+        "grouped": 115
+      },
+      "panels": {
+        "new": {
+          "v5": {
+            "frames": 111,
+            "tp": 97,
+            "fp": 0,
+            "fn": 14,
+            "precision": 1.0,
+            "recall": 0.8738738738738738
+          },
+          "v7": {
+            "frames": 111,
+            "tp": 111,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "v8": {
+            "frames": 111,
+            "tp": 111,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "v5_spatial": {
+            "frames": 111,
+            "tp": 101,
+            "fp": 0,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.9099099099099099
+          },
+          "v7_spatial": {
+            "frames": 111,
+            "tp": 111,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "v8_spatial": {
+            "frames": 111,
+            "tp": 111,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "v5_tracks": {
+            "frames": 111,
+            "tp": 99,
+            "fp": 0,
+            "fn": 12,
+            "precision": 1.0,
+            "recall": 0.8918918918918919
+          },
+          "v7_tracks": {
+            "frames": 111,
+            "tp": 111,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "v8_tracks": {
+            "frames": 111,
+            "tp": 111,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0
+          }
+        }
+      },
+      "tracker_ms_p50_p95": {
+        "v5": [
+          0.14420796651393175,
+          0.30837932135909796
+        ],
+        "v7": [
+          0.1494159223511815,
+          0.2562080626375973
+        ],
+        "v8": [
+          0.14699995517730713,
+          0.2716125454753637
+        ]
+      },
+      "continuity": {
+        "v5": {
+          "links": 95,
+          "switches": 0,
+          "found_after_gap": 3,
+          "same_id_after_gap": 0
+        },
+        "v7": {
+          "links": 110,
+          "switches": 0,
+          "found_after_gap": 0,
+          "same_id_after_gap": 0
+        },
+        "v8": {
+          "links": 110,
+          "switches": 0,
+          "found_after_gap": 0,
+          "same_id_after_gap": 0
+        }
+      }
+    },
+    "occluded": {
+      "frames": 238,
+      "frames_sha256": "954534ce6985b866818e18a4af979895511b131b40818355e2c13469632920a5",
+      "runtime": {
+        "model": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86",
+        "individual": 238,
+        "grouped": 238
+      },
+      "panels": {
+        "new": {
+          "v5": {
+            "frames": 126,
+            "tp": 23,
+            "fp": 12,
+            "fn": 25,
+            "precision": 0.6571428571428571,
+            "recall": 0.4791666666666667
+          },
+          "v7": {
+            "frames": 126,
+            "tp": 23,
+            "fp": 9,
+            "fn": 25,
+            "precision": 0.71875,
+            "recall": 0.4791666666666667
+          },
+          "v8": {
+            "frames": 126,
+            "tp": 23,
+            "fp": 8,
+            "fn": 25,
+            "precision": 0.7419354838709677,
+            "recall": 0.4791666666666667
+          },
+          "v5_spatial": {
+            "frames": 126,
+            "tp": 20,
+            "fp": 11,
+            "fn": 28,
+            "precision": 0.6451612903225806,
+            "recall": 0.4166666666666667
+          },
+          "v7_spatial": {
+            "frames": 126,
+            "tp": 19,
+            "fp": 11,
+            "fn": 29,
+            "precision": 0.6333333333333333,
+            "recall": 0.3958333333333333
+          },
+          "v8_spatial": {
+            "frames": 126,
+            "tp": 20,
+            "fp": 10,
+            "fn": 28,
+            "precision": 0.6666666666666666,
+            "recall": 0.4166666666666667
+          },
+          "v5_tracks": {
+            "frames": 126,
+            "tp": 19,
+            "fp": 9,
+            "fn": 29,
+            "precision": 0.6785714285714286,
+            "recall": 0.3958333333333333
+          },
+          "v7_tracks": {
+            "frames": 126,
+            "tp": 19,
+            "fp": 9,
+            "fn": 29,
+            "precision": 0.6785714285714286,
+            "recall": 0.3958333333333333
+          },
+          "v8_tracks": {
+            "frames": 126,
+            "tp": 20,
+            "fp": 7,
+            "fn": 28,
+            "precision": 0.7407407407407407,
+            "recall": 0.4166666666666667
+          }
+        }
+      },
+      "tracker_ms_p50_p95": {
+        "v5": [
+          0.042291474528610706,
+          0.30881254351697857
+        ],
+        "v7": [
+          0.04256301326677203,
+          0.3198687278199937
+        ],
+        "v8": [
+          0.04272954538464546,
+          0.3344651544466615
+        ]
+      },
+      "continuity": {
+        "v5": {
+          "links": 15,
+          "switches": 0,
+          "found_after_gap": 1,
+          "same_id_after_gap": 1
+        },
+        "v7": {
+          "links": 13,
+          "switches": 0,
+          "found_after_gap": 3,
+          "same_id_after_gap": 3
+        },
+        "v8": {
+          "links": 14,
+          "switches": 0,
+          "found_after_gap": 3,
+          "same_id_after_gap": 3
+        }
+      }
+    }
+  }
+}

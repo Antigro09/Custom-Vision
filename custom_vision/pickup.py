@@ -207,7 +207,7 @@ class DepthWatch:
                 sx, sy = self._scale
                 candidates.append(dict(label="robot-sized obstacle", span_m=span,
                     bbox_xyxy=[float(x*sx), float(y*sy), float((x+dx)*sx), float((y+dy)*sy)],
-                    face_xy_m=center.tolist(), frame="robot_relative_at_capture_wpilib_nwu"))
+                    face_xy_m=center.tolist(), radius_m=radius, frame="robot_relative_at_capture_wpilib_nwu"))
             discs.append((float(center[0]), float(center[1]), max(.16, radius)))
             if len(discs) > MAX_OBSTACLES:
                 return BLOCKED, []

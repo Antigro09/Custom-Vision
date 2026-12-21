@@ -1,0 +1,28 @@
+{
+  "source_sha256": "2fbc5ef558ca5caf2a4ba381f40d1e0a7206297f0dda48cb75b449f7b8dc291e",
+  "models": {
+    "v5": "440bf66f6c6a0ed2c8b12a66227d95bd157559882ce9b3a8fcdfdee9bf29f9db",
+    "v7": "a27f1cf7ff0040d517512943e5b28a95df61d020c00821bfb6ca372488f6a0cc",
+    "v8": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86"
+  },
+  "frames": 251,
+  "coverage": {
+    "v5": {
+      "observed": 219,
+      "adjacent": 212,
+      "switches": 0
+    },
+    "v7": {
+      "observed": 219,
+      "adjacent": 212,
+      "switches": 1
+    },
+    "v8": {
+      "observed": 217,
+      "adjacent": 210,
+      "switches": 1
+    }
+  },
+  "identical_decoded_fuel": 251,
+  "scope": "One active blue robot. Parked machines outside the play area unscored. No precision estimate."
+}

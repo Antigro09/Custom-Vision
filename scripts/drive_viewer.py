@@ -35,8 +35,9 @@ def view(r, k, cls):
     return {"boxes": boxes, "miss": missing}
 
 
-def group(folder, rows, cls="robot", video=False):
-    names = MOVING if video else STILL
+def group(folder, rows, cls="robot", video=False, *, names=None, destination=REPLAY):
+    if names is None:
+        names = MOVING if video else STILL
     if any(cls not in r["known"] for r in rows):
         raise ValueError("Missing labels")
     pages = []
@@ -46,7 +47,7 @@ def group(folder, rows, cls="robot", video=False):
             raise ValueError("Replay source changed")
         pages.append(
             {
-                "url": quote(os.path.relpath(path, REPLAY)),
+                "url": quote(os.path.relpath(path, destination)),
                 "group": r["group"],
                 "index": r.get("index"),
                 "size": r["size"],

@@ -461,6 +461,11 @@ class Runtime:
                     if depth_job is not None:
                         extras["_depth"] = depth_job.result()
                 if watch is not None:
+                    if ("_depth" in extras and pair is not None and "objects" in extras
+                            and getattr(detector, "robot_tracks", None) is not None
+                            and (time.monotonic()-captured)*1000 <= max_age):
+                        from .robot_depth import attach_faces
+                        attach_faces(detections, watch.candidates)
                     if "_depth" in extras and self.dashboard:
                         extras["_depth_candidates"] = getattr(watch, "candidates", [])
                     extras['depth_ms'] = getattr(watch,'last_ms',0.)

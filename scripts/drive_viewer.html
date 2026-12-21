@@ -56,6 +56,23 @@ const sets=__SETS__;
 const get=id=>document.getElementById(id),controls=['set','mode','filter'].map(get),[set,mode,filter]=controls;
 const modes={candidate:['v5','v6','v7_spatial'],raw:['v5','v6','v7'],spatial:['v5_spatial','v6_spatial','v7_spatial'],tracks:['v5_tracks','v6_tracks','v7_tracks'],ablate:['v7','v7_spatial','v7_tracks']};
 const notes={onboard:'Historical replay used during tuning. Each frame starts with an empty tracker.',confirm:'14 clips scored after tuning. These clips share a match with the earlier footage. Each cut resets the tracker.',dev:'11 clips used to tune the tracking rules.',old:'38 earlier match frames also included in the historical replay.',chassis:'One low-base practice recording. Hardware in the background can draw extra boxes.',mixed:'Robot labels from the color practice set.',panorama:'Development views from a second camera at WPI.',snapshots:'Eight reserved camera views from Maryward and championship practice.',fuel:'Individual FUEL detections before cluster grouping. All three models share the same FUEL predictions.'};
+const v8 = 'occluded' in sets;
+if(v8){
+  document.querySelector('.badge').textContent='DESKTOP   /   V5 · V7 · V8';
+  document.querySelector('h1').innerHTML='<b>1086</b> &nbsp; Robot detection replay';
+  set.prepend(new Option('Fast turn · practice camera','turn'));
+  set.prepend(new Option('Partial obstruction · simulated','occluded'));
+  set.querySelector('[value=confirm]').textContent='Onboard · 14 clips';
+  set.value='occluded';
+  Object.assign(notes,{occluded:'Q67 with a synthetic mask over the left 30% of the widest labeled robot. Labels follow the visible portion.',turn:'Handheld practice clip, 111 consecutive frames of the same robot. Labels interpolated every five frames.'});
+  Object.assign(modes,{raw:['v5','v7','v8'],spatial:['v5_spatial','v7_spatial','v8_spatial'],tracks:['v5_tracks','v7_tracks','v8_tracks'],ablate:['v8','v8_spatial','v8_tracks']});
+  mode.querySelector('[value=candidate]').remove();
+  mode.querySelector('[value=ablate]').textContent='V8 · standard / spatial / tracking';
+  filter.querySelector('[value=gain]').textContent='Gained vs V7';
+  filter.querySelector('[value=loss]').textContent='Lost vs V7';
+  mode.value='tracks';
+  filter.value='all';
+}
 let frames=[],keys=[],pos=0,timer=0;
 const pct=x=>(100*x).toFixed(1)+'%';
 function counts(a){return ['matched','miss','extra'].map(t=>a.boxes.filter(b=>b[1]===t).length)}
@@ -77,22 +94,26 @@ function show(){
  get('trackKey').hidden=!keys.some(k=>k.endsWith('tracks'));
  get('note').textContent=notes[set.value]+' Metrics cover all '+g.frames.length.toLocaleString('en-US')+' frames in this set. The filter changes only the pictures. Matching requires 50% overlap (IoU).';
  if(!f){wrap.textContent='No frames match this filter.';get('source').textContent='';return}
- get('source').textContent=f.index!=null?'Milstein Q67 / frame '+f.index:f.group+' / frame '+(f.num+1);
+ get('source').textContent=f.index!=null?(set.value==='turn'?'5531 practice':'Milstein Q67')+' / frame '+f.index:f.group+' / frame '+(f.num+1);
  const [w,h]=f.size;
  wrap.innerHTML=keys.map(k=>{
   const a=f.outputs[k],s=g.stats[k],n=counts(a),v=k.slice(0,2).toUpperCase();
   const method=k.endsWith('tracks')?'Tracking':k.endsWith('spatial')?'Spatial rules':'Standard';
-  return '<article><div class="title">'+v+'<small>'+method+'</small></div><div class="metrics"><span>'+pct(s.recall)+'<i>recall</i></span><span>'+pct(s.precision)+'<i>precision</i></span></div><div class="display" style="aspect-ratio:'+w+'/'+h+'"><img alt="'+v+' replay frame" src="'+f.url+'"><svg viewBox="0 0 '+w+' '+h+'">'+boxes(a,w,h)+'</svg></div><div class="caption"><span>'+s.tp.toLocaleString('en-US')+' / '+(s.tp+s.fn).toLocaleString('en-US')+' found · '+s.fp+' extra</span><span>'+n[0]+' matched here</span></div></article>';
+  return '<article><div class="title">'+v+'<small>'+method+'</small></div><div class="metrics"><span>'+pct(s.recall)+'<i>recall</i></span><span>'+pct(s.precision)+'<i>precision</i></span></div><div class="display" style="max-width:'+Math.min(10000,Math.round(620*w/h))+'px;aspect-ratio:'+w+'/'+h+'"><img alt="'+v+' replay frame" src="'+f.url+'"><svg viewBox="0 0 '+w+' '+h+'">'+boxes(a,w,h)+'</svg></div><div class="caption"><span>'+s.tp.toLocaleString('en-US')+' / '+(s.tp+s.fn).toLocaleString('en-US')+' found · '+s.fp+' extra</span><span>'+n[0]+' matched here</span></div></article>';
  }).join('');
 }
 function stop(){clearInterval(timer);timer=0;get('play').textContent='Play'}
 function rebuild(){
  stop(); const g=sets[set.value];
- for(const x of mode.options)x.disabled=!g.video&&['tracks','ablate'].includes(x.value);
+ for(const x of mode.options)x.disabled=!g.video&&(v8 ? x.value!=='raw' : ['tracks','ablate'].includes(x.value));
  if(mode.selectedOptions[0].disabled)mode.value='raw';
  keys=modes[mode.value];
+ if(v8){
+   filter.querySelector('[value=gain]').textContent=mode.value==='ablate'?'Gained vs raw':'Gained vs V7';
+   filter.querySelector('[value=loss]').textContent=mode.value==='ablate'?'Lost vs raw':'Lost vs V7';
+ }
  frames=g.frames.filter((f,i)=>{
-   f.num=i;const a=f.outputs[keys[0]],b=f.outputs[keys[2]];
+   f.num=i;const a=f.outputs[keys[v8 && mode.value!=='ablate'?1:0]],b=f.outputs[keys[2]];
    if(filter.value==='gain')return a.miss.some(j=>!b.miss.includes(j));
    if(filter.value==='loss')return b.miss.some(j=>!a.miss.includes(j));
    if(filter.value==='change')return keys.some(k=>String(counts(a))!==String(counts(f.outputs[k])));
@@ -110,6 +131,6 @@ mode.onchange=filter.onchange=rebuild;
 document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){stop();step(e.key==='ArrowLeft'?-1:1)}});
 rebuild();
 // Open on the Southern Maine low robot. Keep every other gain and loss accessible.
-const example=frames.findIndex(f=>f.group==='audit-sm7-v5' && f.outputs.v6.miss.length && !f.outputs.v7.miss.length);
+const example=v8?frames.findIndex(f=>f.outputs.v7_tracks.miss.length && !f.outputs.v8_tracks.miss.length):frames.findIndex(f=>f.group==='audit-sm7-v5' && f.outputs.v6.miss.length && !f.outputs.v7.miss.length);
 if(example>=0){pos=example;show()}
 </script></html>

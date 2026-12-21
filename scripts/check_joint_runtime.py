@@ -143,7 +143,7 @@ if __name__ == "__main__":
         "model", type=Path, help="Detector ONNX or engine with matching export manifest"
     )
     p.add_argument("--group-fuel", action="store_true")
-    p.add_argument("--version", choices=("v5", "v6", "v7"), default="v5")
+    p.add_argument("--version", choices=("v5", "v6", "v7", "v8"), default="v5")
     args = p.parse_args()
     result = check(args.folder, args.model, group=args.group_fuel, version=args.version)
     name = (

@@ -35,23 +35,23 @@ def select(rows, role):
     return [r for r in rows if r["role"] == role]
 
 
-def verify_models():
-    if {k: digest(p) for k, p in PATHS.items()} != FROZEN:
+def verify_models(paths=PATHS, frozen=FROZEN):
+    if {k: digest(p) for k, p in paths.items()} != frozen:
         raise ValueError("Use frozen comparison models")
 
 
-def video(out, confirm=False):
-    verify_models()
+def video(out, confirm=False, *, paths=PATHS, frozen=FROZEN, stream=None, group="milstein"):
+    verify_models(paths, frozen)
     out.mkdir(exist_ok=False, parents=True)
     cv2.setNumThreads(1)
-    engines = {k: load_engine(p, NAMES, raw=True) for k, p in PATHS.items()}
-    trackers = {k: RobotTracks() for k in PATHS}
+    engines = {k: load_engine(p, NAMES, raw=True) for k, p in paths.items()}
+    trackers = {k: RobotTracks() for k in paths}
     order = list(engines)
     packer = _RGBTensorPacker((SIZE, SIZE), np.float32)
     prev = None
     cost = defaultdict(list)
     records = []
-    for path, entry, stamp in motion(confirm):
+    for path, entry, stamp in (motion(confirm) if stream is None else stream):
         frame = cv2.imread(str(path))
         padded, t = letterbox(frame, SIZE)
         batch = packer.pack(padded)
@@ -68,8 +68,8 @@ def video(out, confirm=False):
             "start": start,
             "sha256": entry["sha256"],
             "role": entry.get("role", "context"),
-            "group": "milstein",
-            "size": [640, 308],
+            "group": group,
+            "size": list(frame.shape[1::-1]),
             "known": ["robot"] if "boxes" in entry else [],
             "truth": [
                 {"label": "robot", "bbox_xyxy": b} for b in entry.get("boxes", [])
@@ -85,9 +85,9 @@ def video(out, confirm=False):
             tracker = trackers[k]
             tick = time.perf_counter()
             weak = tracker.weak_candidates(x, t)
-            r[k + "_tracks"] = tracker.update(hits, weak, stamp, (640, 308))
+            r[k + "_tracks"] = tracker.update(hits, weak, stamp, frame.shape[1::-1])
             cost[k].append((time.perf_counter() - tick) * 1e3)
-            r[k + "_spatial"] = prepare(hits, weak, (640, 308))
+            r[k + "_spatial"] = prepare(hits, weak, frame.shape[1::-1])
         order.append(order.pop(0))
         r["same_raw"] = all(
             np.array_equal(raw["v5"][:, :5], v[:, :5]) for v in raw.values()
@@ -95,13 +95,13 @@ def video(out, confirm=False):
         r["same_fuel"] = all(
             fuel(r[k + s]) == fuel(r["v5"])
             for s in ("", "_spatial", "_tracks")
-            for k in PATHS
+            for k in paths
         )
         if not r["same_raw"] or not r["same_fuel"]:
             raise ValueError("FUEL changed")
         records.append(r)
-    verify_models()
-    names = [k + s for s in ("", "_spatial", "_tracks") for k in PATHS]
+    verify_models(paths, frozen)
+    names = [k + s for s in ("", "_spatial", "_tracks") for k in paths]
     result = {}
     for role in ("new", "old"):
         labeled = select(records, role)
@@ -115,7 +115,7 @@ def video(out, confirm=False):
     out_frames = out / "frames.json"
     out_frames.write_text(json.dumps(records, allow_nan=False))
     scores = {
-        "sha256": FROZEN,
+        "sha256": frozen,
         "frames": len(records),
         "frames_sha256": digest(out_frames),
         "panels": result,
