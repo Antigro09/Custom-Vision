@@ -53,8 +53,11 @@ The pilot started on the Mac GPU. Look at the final row of `data/training/robot-
 | --- | --- |
 | Epoch 2, CPU validation, all 151 frames | Precision 82.1%, recall 77.8%, AP50 81.6%, AP50–95 52.2% in Ultralytics validation |
 | Epoch 1, 63 manually relabeled images | At confidence 0.25 and IoU 0.50, 30 matches, 11 false detections, 22 misses. Two of 14 empty frames triggered. Precision 73.2%, recall 57.7%. |
+| Epoch 6, same 63 manually relabeled images | At confidence 0.25 and IoU 0.50, 39 matches, 28 false detections, 13 misses. Three of 14 empty frames triggered. Precision 58.2%, recall 75.0%. |
 
-These are different checkpoints, datasets and scoring procedures. The manual set is a repeatable diagnostic. It has already been inspected. A passing broadcast score still leaves camera-level detection, tracking, false alarms, latency and stopping distance unverified.
+The two manual passes used the same labels. At epoch 6 it picked up nine more robots and added 17 extra boxes. This is a recall gain with a precision cost. A box that overlaps too little can count as both a missed robot and a false detection. The local review is in `data/robot-pilot-progress6/review.html`. Keep it next to the private data so the images load.
+
+The broadcast and manual checks use different checkpoints, datasets and scoring procedures. The manual set is a repeatable diagnostic. It has already been inspected. A passing broadcast score still leaves camera-level detection, tracking, false alarms, latency and stopping distance unverified.
 
 The initial run has a separate local watcher. Check `data/robot-public-v1-final/status.txt`, then `scores.json` and `manual-frames.json` there. On failure see `logs/robot-public-v1-final.log`. The watcher times out after four hours waiting or 15 minutes scoring. A suppression timeout retries that split at batch 1. Further timeouts, incomplete counts, changed data or the wrong checkpoint stop publication. Standby, shut down or process termination can interrupt the run.
 
