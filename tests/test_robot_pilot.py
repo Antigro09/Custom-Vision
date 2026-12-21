@@ -134,3 +134,19 @@ def test_finalizer_guards(monkeypatch):
     monkeypatch.setattr(run.time, "monotonic", lambda: next(times))
     with pytest.raises(TimeoutError):
         run.wait(os.getpid(), 5)
+
+
+def test_robot_recall_uses_pixel_aspect_and_counts_each_robot_once():
+    from scripts.robot_box_report import Recall
+
+    stats = Recall()
+    small = (0, 0, 0.05, 0.05)
+    tall = (0.5, 0.2, 0.7, 1)
+    preds = [{"bbox_xyxy": small, "confidence": c} for c in (0.8, 0.9)]
+    stats.add(1600, 800, [small, tall], preds)
+    stats.add(1600, 800, [], preds[:1])
+    assert stats.images == 2 and stats.fp == 2
+    assert stats.counts["wide"] == stats.counts["small"] == {"matched": 1, "boxes": 1}
+    assert stats.counts["tall"] == stats.counts["large"] == {"matched": 0, "boxes": 1}
+    with pytest.raises(ValueError):
+        stats.add(640, 480, [(0, 0, 0, 0)], [])

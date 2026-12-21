@@ -45,17 +45,39 @@ OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 \
 
 `manifest.json` records the original member, split, event, dimensions, hashes and count. `summary.json` records exclusions. Each YOLO row stores class, center x, center y, width and height normalized to image dimensions. The seed is 1086. Hardware and library differences can change training results.
 
-## Check progress and score
+## Results from the 16-epoch run
 
-The pilot started on the Mac GPU. Look at the final row of `data/training/robot-public-v1/results.csv` for the latest completed epoch. Some GPU validation batches hit a non-maximum suppression timeout. This can skip predictions. Avoid ranking checkpoints from those rows. We fixed the selection at epoch 16 before testing and score `weights/last.pt` separately on two CPU threads.
+Training finished on the Mac GPU in about 36 minutes. Some GPU validation batches hit a non-maximum suppression timeout. This can skip predictions. Avoid ranking checkpoints from those rows. We fixed the selection at epoch 16 before testing and scored `weights/last.pt` separately on two CPU threads.
 
-| Early check | Observations |
+**Final checkpoint** — YOLO26n, one class, 512 pixels. SHA-256 of the local `data/training/robot-public-v1/weights/last.pt` is `67c29c0c513565918a1a51a99820795d2f5f105a3e2dafd6a705f3d4c55bb0f3`. CPU scoring covered every image without a suppression timeout. I kept the detector separate from the robot controller.
+
+| Event split | Images | Boxes | Precision | Recall | AP50 | AP50–95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Validation | 151 | 573 | 86.8% | 81.8% | 86.1% | 64.0% |
+| Test | 150 | 598 | 83.0% | 78.4% | 84.3% | 59.5% |
+
+These are Ultralytics CPU validation metrics at its selected operating point. AP summarizes the precision-recall curve. The table below uses the same fixed threshold across all views, 0.25 confidence and 0.50 IoU. Each detection can match one remaining robot. Each robot appears once in the size groups and again in the shape groups.
+
+| Image geometry | Test matched | Manual matched |
+| --- | ---: | ---: |
+| Under 1% of the frame | 179 / 235 | 2 / 2 |
+| 1% to under 15% | 321 / 363 | 14 / 18 |
+| At least 15% | No examples | 29 / 32 |
+| Wide, pixel width at least 1.35 × height | 124 / 134 | 11 / 12 |
+| In between | 337 / 406 | 32 / 38 |
+| Tall, pixel height at least 1.35 × width | 39 / 58 | 2 / 2 |
+
+At this threshold the test had 500 matches, 98 misses and 149 unmatched predictions. Tall boxes were the weak spot at 67.2% recall, compared with 92.5% for wide ones. The public test doesn't cover close-ups taking at least 15% of the image. The manual sample helps, though the tiny tall and small samples there can't tell us much. We still need low, near-bumper views of multiple chassis and empty-field tests. Treat an unmatched prediction as a false positive relative to these labels. Incomplete annotations can also contribute.
+
+| Checkpoint | Observations |
 | --- | --- |
 | Epoch 2, CPU validation, all 151 frames | Precision 82.1%, recall 77.8%, AP50 81.6%, AP50–95 52.2% in Ultralytics validation |
 | Epoch 1, 63 manually relabeled images | At confidence 0.25 and IoU 0.50, 30 matches, 11 false detections, 22 misses. Two of 14 empty frames triggered. Precision 73.2%, recall 57.7%. |
 | Epoch 6, same 63 manually relabeled images | At confidence 0.25 and IoU 0.50, 39 matches, 28 false detections, 13 misses. Three of 14 empty frames triggered. Precision 58.2%, recall 75.0%. |
 
-The two manual passes used the same labels. At epoch 6 it picked up nine more robots and added 17 extra boxes. This is a recall gain with a precision cost. A box that overlaps too little can count as both a missed robot and a false detection. The local review is in `data/robot-pilot-progress6/review.html`. Keep it next to the private data so the images load.
+The final model matched **45 of 52** manually labeled robots, missed 7, and added 25 unmatched boxes. Five of the 14 empty scenes had at least one false detection. Precision was 64.3% and recall 86.5%. Open `data/robot-public-v1-final/review.html` on the training Mac to compare the first and last passes. The dashed outline is the manual box. Use the arrows to check the next frame.
+
+All three manual passes used the same labels. At epoch 6 it picked up nine more robots and added 17 extra boxes. This is a recall gain with a precision cost. A box that overlaps too little can count as both a missed robot and a false detection. The local review is in `data/robot-pilot-progress6/review.html`. Keep it next to the private data so the images load.
 
 The broadcast and manual checks use different checkpoints, datasets and scoring procedures. The manual set is a repeatable diagnostic. It has already been inspected. A passing broadcast score still leaves camera-level detection, tracking, false alarms, latency and stopping distance unverified.
 
@@ -67,6 +89,15 @@ For a manual rerun **after training completes** use a new output folder. The ful
 .venv-export/bin/python -u scripts/score_robot_run.py \
   --run data/training/robot-public-v1 --pilot data/robots-public-v1 \
   --manual data/robots-external-v1 --output data/robot-public-v1-recheck
+```
+
+For the shape and size report, use the CPU results from the previous command. The report uses the same final checkpoint with fixed thresholds. It reads the saved manual predictions and runs the public test at those thresholds. It checks image and label hashes and requires every box to be counted.
+
+```sh
+.venv-export/bin/python scripts/robot_box_report.py \
+  --run data/training/robot-public-v1 --pilot data/robots-public-v1 \
+  --manual data/robots-external-v1 --final data/robot-public-v1-recheck \
+  --output data/robot-public-v1-recheck/box-report.json
 ```
 
 ## What I'd do next
