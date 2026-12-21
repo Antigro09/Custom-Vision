@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1086 • V5 and V6 camera replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101418;color:#f4f6f8;font:15px system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1450px;margin:auto;padding:28px 4vw}header,.bar,footer,.info,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #3a424c;padding-bottom:17px}h1{margin:0;font-size:26px;font-weight:580;letter-spacing:-.7px}small{font:600 12px ui-monospace,monospace;letter-spacing:1.4px;color:#b7c8d5}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin:18px 0 22px}#stats div{background:#1b222a;padding:15px}strong{font-weight:600}#stats b{display:block;margin:7px 0;font-size:25px;font-weight:570;letter-spacing:-.6px}em{font-style:normal;color:#80d6ff}#stats span,footer,.bar{color:#b7c4cf;font-size:13px}#views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.info{padding:12px;background:#1b222a;font-size:14px}.info b{font-size:17px}button,select{font:inherit;background:#232c35;border:1px solid #495665;color:#edf4fc;padding:9px 13px;border-radius:5px}button{cursor:pointer}button:hover{background:#394959}.stage{height:clamp(310px,31vw,465px);background:#080a0c;display:grid;place-items:center}svg{width:100%;height:100%;min-height:0}#scrub{flex:1;accent-color:#73caff;min-width:100px}#details{font-size:14px}#hint{font:13px ui-monospace,monospace;color:#b5c7d3}.key{display:flex;gap:18px;flex-wrap:wrap}.key span:before{content:'';display:inline-block;width:14px;border:2px solid;margin-right:6px;vertical-align:middle}.key span:nth-child(2):before{border-style:dashed}.ok{color:#4fffc2}.miss{color:#ffd05e}.extra{color:#ff8189}footer{border-top:1px solid #37414b;margin-top:20px;padding-top:16px;line-height:1.55}#position{width:115px;text-align:center}@media(max-width:780px){#stats,#views{grid-template-columns:repeat(2,1fr)}#views{grid-template-columns:1fr}main{padding:18px}.stage{height:280px}.bar{gap:8px}}
+</style>
+<main>
+<header><h1>Robot and FUEL detection</h1><small>1086 &nbsp; / &nbsp; DESKTOP REPLAY &nbsp; / &nbsp; V5 → V6</small></header>
+<div id="stats"></div><p style="color:#b7c4cf;font-size:14px;margin:-6px 0 18px">V6 was tuned on the original replay. The 70 new 360° views were held out. Counts track appearances across frames.</p>
+<div class="bar"><select id="filter" aria-label="Frame set"></select><span id="hint"></span><label><input type="checkbox" id="overlay" checked> Show missed labels</label></div>
+<div id="views"></div>
+<div class="bar"><button id="prev" aria-label="Previous frame">←</button><input type="range" id="scrub" aria-label="Frame" min="0" value="0"><button id="next" aria-label="Next frame">→</button><span id="position"></span></div>
+<footer><div class="key"><span class="ok">Matched</span><span class="miss">Missed</span><span class="extra">Extra box</span></div><span>512 px · confidence ≥ 0.25 · NMS 0.45 · match IoU ≥ 0.50</span></footer>
+</main>
+<script>
+const {frames,pairs,version}=__DATA__;
+const el=id=>document.getElementById(id);
+const fmt=n=>(100*n).toFixed(1)+'%';
+const robot=f=>f.cls==='robot', pano=f=>f.group.endsWith('-360'), onboard=f=>robot(f)&&!pano(f)&&!['bare-base-v5','practice-mixed-v5'].includes(f.group);
+const panels=[
+ ['Recovered onboard',f=>onboard(f)&&f.gain>0],
+ ['Lost onboard',f=>onboard(f)&&f.loss>0],
+ ['Large onboard',f=>onboard(f)&&f.large],
+ ['All onboard',onboard],
+ ['Bare chassis',f=>robot(f)&&f.group==='bare-base-v5'],
+ ['Robot with FUEL',f=>robot(f)&&f.group==='practice-mixed-v5'],
+ ['New 360° views',pano],
+ ['FUEL practice',f=>!robot(f)],
+ ['360° losses',f=>pano(f)&&f.loss>0],
+ ['360° gains',f=>pano(f)&&f.gain>0]
+].map(([name,filter])=>[name,frames.filter(filter)]).filter(p=>p[1].length);
+el('filter').replaceChildren(...panels.map(([name,a],i)=>new Option(name+'  ·  '+a.length,i)));
+el('stats').innerHTML=pairs.map(([a,b],i)=>{
+ let title=['Original replay · precision','Low chassis found','360° robots found','FUEL recall'][i],metric=i===0?'precision':i===3?'recall':null;
+ let label=r=>metric?fmt(r[metric]):r.tp+' / '+(r.tp+r.fn);
+ let desc=[fmt(a.recall)+' → '+fmt(b.recall)+' recall',a.fp+' → '+b.fp+' extra boxes',fmt(a.precision)+' → '+fmt(b.precision)+' precision',a.tp+' → '+b.tp+' matches'][i];
+ return '<div>'+title+'<b>'+label(a)+' → <em>'+label(b)+'</em></b><span>'+desc+'</span></div>';
+}).join('');
+let n=0;
+function draw(index){
+ const list=panels[+el('filter').value][1];
+ n=(index+list.length)%list.length;
+ const f=list[n], [w,h]=f.size;
+ el('scrub').max=list.length-1;el('scrub').value=n;
+ el('position').textContent=(n+1)+' / '+list.length;
+ el('hint').textContent=f.group+'   ·   '+w+' × '+h;
+ el('views').innerHTML=f.panels.map(({hits,miss},i)=>{
+    const correct=hits.filter(d=>d[2]).length;
+    function box([x,y,r,b],color,dash=''){
+       return '<rect x="'+x+'" y="'+y+'" width="'+(r-x)+'" height="'+(b-y)+'" fill="none" stroke="'+color+'" stroke-width="2.6" vector-effect="non-scaling-stroke" stroke-dasharray="'+dash+'"/>';
+    }
+    const marks=hits.map(([xy,c,ok])=>box(xy,ok?'#4fffc2':'#ff6673')).join('')+(el('overlay').checked?miss.map(xy=>box(xy,'#ffd05e','7 5')).join(''):'');
+    return '<section><div class="info"><b>'+(i?(version==='v6'?'V6':'V6 · '+version):'V5')+'</b><span>'+correct+' matched &nbsp; '+miss.length+' missed &nbsp; '+(hits.length-correct)+' extra</span></div><div class="stage"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Detection comparison"><image href="'+f.path+'" width="'+w+'" height="'+h+'"/>'+marks+'</svg></div></section>';
+ }).join('');
+}
+el('filter').onchange=()=>draw(0);el('overlay').onchange=()=>draw(n);
+el('scrub').oninput=e=>draw(+e.target.value);el('prev').onclick=()=>draw(n-1);el('next').onclick=()=>draw(n+1);
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowLeft')draw(n-1);if(e.key==='ArrowRight')draw(n+1)});
+const start = new URLSearchParams(location.search);
+const subset = panels.findIndex(([name])=>name===start.get("set"));
+if(subset>=0)el("filter").value=String(subset);
+const startIndex=Number(start.get("frame"));
+draw(Number.isSafeInteger(startIndex)&&startIndex>=0?startIndex:0)
+</script>
+</html>

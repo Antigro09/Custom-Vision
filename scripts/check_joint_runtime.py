@@ -66,7 +66,7 @@ def config_for(path, expected, group):
     }
 
 
-def check(folder, model, *, group=False):
+def check(folder, model, *, group=False, version="v5"):
     cv2.setNumThreads(2)
     scores = json.loads((folder / "scores.json").read_text())
     frames = folder / "frames.json"
@@ -85,7 +85,9 @@ def check(folder, model, *, group=False):
         and digest(frames) != json.loads(curve.read_text())["frames_sha256"]
     ):
         raise ValueError("Reference predictions changed")
-    cfg = config_for(model, scores["sha256"]["v5"], group)
+    if "frames_sha256" in scores and digest(frames) != scores["frames_sha256"]:
+        raise ValueError("Reference replay changed")
+    cfg = config_for(model, scores["sha256"][version], group)
     pipeline = ObjectPipeline(cfg)
     differences = []
     totals = Counter()
@@ -100,7 +102,7 @@ def check(folder, model, *, group=False):
             im = cv2.imread(str(path))
             if im is None or list(im.shape[1::-1]) != r["size"]:
                 raise ValueError(f"Invalid input at index {index}")
-            expected = r["v5"]
+            expected = r[version]
             if group:
                 expected = group_fuel(expected, *r["size"])
             actual = pipeline.process(im)
@@ -138,13 +140,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument(
-        "model", type=Path, help="V5 ONNX or engine with matching export manifest"
+        "model", type=Path, help="Detector ONNX or engine with matching export manifest"
     )
     p.add_argument("--group-fuel", action="store_true")
+    p.add_argument("--version", choices=("v5", "v6"), default="v5")
     args = p.parse_args()
-    result = check(args.folder, args.model, group=args.group_fuel)
+    result = check(args.folder, args.model, group=args.group_fuel, version=args.version)
     name = (
         "runtime-"
+        + (args.version + "-" if args.version != "v5" else "")
         + result["backend"]
         + ("-grouped" if args.group_fuel else "")
         + ".json"
