@@ -18,4 +18,8 @@ for name, cfg in profiles.items():
     if len(cfg["pipelines"]) == 2:
         cfg["pipelines"][0]["camera"] = copy.deepcopy(cfg["pipelines"][1]["camera"])
     (root/(name+".yaml")).write_text(yaml.safe_dump(cfg, sort_keys=False))
-(root/"factory.yaml").write_bytes((root/"fuel-trt.yaml").read_bytes())
+factory = copy.deepcopy(profiles["fuel-trt"])
+factory["device_role"] = "jetson_objects"
+factory["networktables"]["enabled"] = True
+factory["dashboard"]["stream_fps"] = 8
+(root/"factory.yaml").write_text(yaml.safe_dump(factory, sort_keys=False))

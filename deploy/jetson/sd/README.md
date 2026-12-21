@@ -1,13 +1,13 @@
 # Jetson Orin Nano developer kit SD card
 
-This is a private bench image for the SD-boot Orin Nano developer kit with compatible JetPack 6 firmware. Its base is NVIDIA's [JetPack 6.2.1 image](https://developer.nvidia.com/downloads/embedded/L4T/r36_Release_v4.4/jp62-r1-orin-nano-sd-card-image.zip), L4T 36.4.4. Use a spare 64 GB or larger microSD card. Preserve the original card and back up camera profiles separately. The image contains an evaluated FUEL ONNX file and third-party software. Keep it private.
+This is a Team 1086 vision image for the SD-boot Orin Nano developer kit with compatible JetPack 6 firmware. Its base is NVIDIA's [JetPack 6.2.1 image](https://developer.nvidia.com/downloads/embedded/L4T/r36_Release_v4.4/jp62-r1-orin-nano-sd-card-image.zip), L4T 36.4.4. Use a spare 64 GB or larger microSD card. Preserve the original card and back up camera profiles separately. The image contains an evaluated FUEL ONNX file and third-party software. Keep it private.
 
 ## First boot
 
 1. Verify the adjacent checksum with `shasum -a 256 -c 1086-objects-orin-nano.img.sha256`. Write the raw image to the spare card with verification enabled. Flashing overwrites the selected drive.
 2. Attach the object camera and Ethernet. Complete [NVIDIA's first-boot setup](https://docs.nvidia.com/jetson/archives/r36.4.4/DeveloperGuide/SD/FlashingSupport.html#headless-mode-flow-in-oem-config) once with a monitor or USB serial console. Select the maximum APP partition size. Create your own account and note the hostname. No user's password, Wi-Fi, SSH credentials or webcam calibration is installed.
 3. On normal boot, systemd runs `custom-vision.service` as the dedicated `cv1086` user. It builds a local FP16 TensorRT engine from the checked ONNX export. Keep power connected. The dashboard appears after the engine builds. Inspect progress with `sudo journalctl -fu custom-vision`. A failed engine build leaves an error in the journal. There is no fallback to an untrained detector.
-4. On the Mac, substitute the login and hostname you selected in `ssh -N -L 15801:127.0.0.1:5801 YOUR_USER@YOUR_HOST.local`. Open [the dashboard](http://127.0.0.1:15801). The default is one 1280×720 MJPEG camera, 30 FPS requested, grouped yellow FUEL detection, NetworkTables disabled. Frame rate depends on the camera, light and hardware.
+4. On the Mac, substitute the login and hostname you selected in `ssh -N -L 15801:127.0.0.1:5801 YOUR_USER@YOUR_HOST.local`. Open [the dashboard](http://127.0.0.1:15801). The default is one 1280×720 MJPEG camera, 30 FPS requested, grouped yellow FUEL detection, automatic NT4 connection to team 1086 under `/CustomVision/jetson-objects`. Select `fuel-trt.yaml` for an offline bench profile. Frame rate depends on the camera, light and hardware.
 5. Verify the actual camera mode, FPS, exposure, cluster boxes, false positives and latency on the board. Run a sustained thermal test before robot use. A single color camera supplies pixel detections. Stereo depth needs a separately calibrated pair and the measured mount.
 
 ## Configuration
@@ -21,7 +21,7 @@ sudo install -o cv1086 -g cv1086 -m 600 /opt/vision/config/mono-800.yaml /var/li
 sudo systemctl start custom-vision
 ```
 
-Available SD profiles under `/opt/vision/config` include `factory.yaml` for objects, `mono-720.yaml` and `mono-800.yaml` for tags, and `color-720.yaml` and `color-800.yaml` for shared color input. Tag profiles start in 2D. Calibrate before using 3D and measure the mount and layout for field pose. The normal two-board arrangement keeps tags on the Orange Pi. Keep the model and native libraries under `/opt/vision` read-only.
+Available SD profiles under `/opt/vision/config` include `factory.yaml` for objects, `mono-720.yaml` and `mono-800.yaml` for tags, and `color-720.yaml` and `color-800.yaml` for shared color input. Alternate profiles start with NT disabled. Tag profiles start in 2D. Calibrate before using 3D and measure the mount and layout for field pose. The normal two-board arrangement keeps tags on the Orange Pi. Keep the model and native libraries under `/opt/vision` read-only.
 
 ## Rebuild
 

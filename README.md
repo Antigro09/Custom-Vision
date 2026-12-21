@@ -1,5 +1,7 @@
 # Team 1086 Custom Vision
 
+**[Download both SD images](https://github.com/Antigro09/Custom-Vision/releases/tag/vision-sd-v1)** · [Prepare a card and connect the dashboards](deploy/images/README.md) · [Checksums](deploy/images/SHA256SUMS)
+
 [Clone the six home projects and follow the data flow](docs/HOME.md) · [Run both detectors on the Brio](deploy/jetson/README.md)
 
 The current kitbot splits the work. **Orange Pi 5** runs the [headless AprilTag appliance](deploy/orangepi/README.md), including the local dashboard. **Jetson** runs [stereo FUEL and obstacle perception](deploy/jetson/README.md) with optional TensorRT and CUDA. Start with [capture and training](docs/FUEL.md) and the [passive robot](../FRC-Swerve-Kitbot/README.md).
