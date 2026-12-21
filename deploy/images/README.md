@@ -35,3 +35,7 @@ Measure each camera's intrinsics, mount and tag size, install the correct field 
 [Pi setup](https://github.com/Antigro09/Custom-Vision/tree/vision-sd-v1/deploy/orangepi) · [Jetson setup](https://github.com/Antigro09/Custom-Vision/tree/vision-sd-v1/deploy/jetson/sd) · [Java API](https://github.com/Antigro09/Custom-Vision-Java) · [Source and training steps](https://github.com/Antigro09/Custom-Vision/blob/vision-sd-v1/docs/FUEL.md)
 
 The FUEL model uses [Ultralytics YOLO26](https://huggingface.co/Ultralytics/YOLO26) and [Project516 REBUILT FUEL](https://huggingface.co/datasets/project516/rebuilt-fuel-dataset) under [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html). The model export and validation examples retain provenance in `/opt/vision/PUBLIC-SOURCES.json`. NVIDIA components come directly from NVIDIA. The Pi uses [Armbian](https://www.armbian.com/orangepi-5/) and [AprilTag 3.4.5](https://github.com/AprilRobotics/apriltag/tree/94be783968e5091bcc9972c72c84fd63efce2935).
+
+## USB recovery
+
+See [USB recovery and firmware checks](USB.md) to build independent recovery media from these prepared images.
