@@ -42,7 +42,7 @@ V8 forward pass plus decoding took 27.0 ms median and 45.9 ms p95 on this Mac du
 
 ## What happened on the Jetson
 
-[Device results](benchmarks/jetson-v8.json) · [Brio profile](../config/v8-brio-bench.yaml)
+[GPU optimization follow-up](JETSON_GPU.md) · [Device results](benchmarks/jetson-v8.json) · [Brio profile](../config/v8-brio-bench.yaml)
 
 On December 21 we built V8 on the 8 GB Orin Nano running L4T 36.4.7 and TensorRT 10.3 in MAXN_SUPER. The level 4 build hadn't saved the engine after almost 12 minutes, so we stopped it. Level 2 finished in about 194 seconds. We used the same ONNX, FP16 enabled, one 512 × 512 input, two classes and the original thresholds.
 
