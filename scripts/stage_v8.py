@@ -11,8 +11,12 @@ PIN = "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86"
 
 
 def sha(p):
+    # JetPack 6 ships Python 3.10, before hashlib.file_digest.
+    h = hashlib.sha256()
     with p.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def write(path, obj):

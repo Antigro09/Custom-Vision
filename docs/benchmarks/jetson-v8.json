@@ -1,0 +1,818 @@
+{
+  "model": "e5ee67549d209a8d3d56cba9e8e3ec854b4f4e2e96d90620c586baeb762ceb86",
+  "panels": {
+    "replay": {
+      "frames": 1913,
+      "reference": "1011a27bf880b4a4436a925410bea9b8a2213668c315dfd871a55a1a33802b06",
+      "total_ms_p50_95_99": [
+        17.41045399990071,
+        20.789324000088513,
+        29.19527659993036
+      ],
+      "cuda_preprocessed": 110,
+      "grouped": {
+        "frames_agreeing": 1913,
+        "frames_same_id_sets": 1913,
+        "fuel_boxes": 3625,
+        "clusters": 768,
+        "total_ms_p50_95_99": [
+          13.127299999950992,
+          26.02735540008325,
+          32.73190184006124
+        ]
+      },
+      "desktop_agreement_iou50": {
+        "fuel": {
+          "matched": 6146,
+          "desktop_only": 1,
+          "device_only": 4,
+          "abs_confidence_delta_p50_95": [
+            0.00048094987869262695,
+            0.002444066107273102
+          ]
+        },
+        "robot": {
+          "matched": 1381,
+          "desktop_only": 3,
+          "device_only": 5,
+          "abs_confidence_delta_p50_95": [
+            0.0006360411643981934,
+            0.0020832419395446777
+          ]
+        }
+      },
+      "standard": {
+        "color_practice": {
+          "fuel": {
+            "v5": {
+              "frames": 1053,
+              "tp": 4857,
+              "fp": 273,
+              "fn": 1044,
+              "precision": 0.9467836257309942,
+              "recall": 0.8230808337569904
+            },
+            "v7": {
+              "frames": 1053,
+              "tp": 4857,
+              "fp": 273,
+              "fn": 1044,
+              "precision": 0.9467836257309942,
+              "recall": 0.8230808337569904
+            },
+            "v8": {
+              "frames": 1053,
+              "tp": 4857,
+              "fp": 273,
+              "fn": 1044,
+              "precision": 0.9467836257309942,
+              "recall": 0.8230808337569904
+            },
+            "jetson": {
+              "frames": 1053,
+              "tp": 4857,
+              "fp": 273,
+              "fn": 1044,
+              "precision": 0.9467836257309942,
+              "recall": 0.8230808337569904
+            }
+          },
+          "robot": {
+            "v5": {
+              "frames": 85,
+              "tp": 9,
+              "fp": 34,
+              "fn": 34,
+              "precision": 0.20930232558139536,
+              "recall": 0.20930232558139536
+            },
+            "v7": {
+              "frames": 85,
+              "tp": 19,
+              "fp": 35,
+              "fn": 24,
+              "precision": 0.35185185185185186,
+              "recall": 0.4418604651162791
+            },
+            "v8": {
+              "frames": 85,
+              "tp": 18,
+              "fp": 38,
+              "fn": 25,
+              "precision": 0.32142857142857145,
+              "recall": 0.4186046511627907
+            },
+            "jetson": {
+              "frames": 85,
+              "tp": 18,
+              "fp": 38,
+              "fn": 25,
+              "precision": 0.32142857142857145,
+              "recall": 0.4186046511627907
+            }
+          }
+        },
+        "expanded": {
+          "fuel": {
+            "v5": {
+              "frames": 521,
+              "tp": 0,
+              "fp": 25,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": null
+            },
+            "v7": {
+              "frames": 521,
+              "tp": 0,
+              "fp": 25,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": null
+            },
+            "v8": {
+              "frames": 521,
+              "tp": 0,
+              "fp": 25,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": null
+            },
+            "jetson": {
+              "frames": 521,
+              "tp": 0,
+              "fp": 26,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": null
+            }
+          },
+          "robot": {
+            "v5": {
+              "frames": 521,
+              "tp": 225,
+              "fp": 68,
+              "fn": 277,
+              "precision": 0.7679180887372014,
+              "recall": 0.448207171314741
+            },
+            "v7": {
+              "frames": 521,
+              "tp": 233,
+              "fp": 71,
+              "fn": 269,
+              "precision": 0.7664473684210527,
+              "recall": 0.4641434262948207
+            },
+            "v8": {
+              "frames": 521,
+              "tp": 233,
+              "fp": 72,
+              "fn": 269,
+              "precision": 0.7639344262295082,
+              "recall": 0.4641434262948207
+            },
+            "jetson": {
+              "frames": 521,
+              "tp": 233,
+              "fp": 73,
+              "fn": 269,
+              "precision": 0.761437908496732,
+              "recall": 0.4641434262948207
+            }
+          }
+        },
+        "panorama": {
+          "robot": {
+            "v5": {
+              "frames": 70,
+              "tp": 37,
+              "fp": 10,
+              "fn": 43,
+              "precision": 0.7872340425531915,
+              "recall": 0.4625
+            },
+            "v7": {
+              "frames": 70,
+              "tp": 38,
+              "fp": 12,
+              "fn": 42,
+              "precision": 0.76,
+              "recall": 0.475
+            },
+            "v8": {
+              "frames": 70,
+              "tp": 38,
+              "fp": 12,
+              "fn": 42,
+              "precision": 0.76,
+              "recall": 0.475
+            },
+            "jetson": {
+              "frames": 70,
+              "tp": 38,
+              "fp": 12,
+              "fn": 42,
+              "precision": 0.76,
+              "recall": 0.475
+            }
+          }
+        },
+        "bare-base-v5": {
+          "fuel": {
+            "v5": {
+              "frames": 46,
+              "tp": 292,
+              "fp": 8,
+              "fn": 33,
+              "precision": 0.9733333333333334,
+              "recall": 0.8984615384615384
+            },
+            "v7": {
+              "frames": 46,
+              "tp": 292,
+              "fp": 8,
+              "fn": 33,
+              "precision": 0.9733333333333334,
+              "recall": 0.8984615384615384
+            },
+            "v8": {
+              "frames": 46,
+              "tp": 292,
+              "fp": 8,
+              "fn": 33,
+              "precision": 0.9733333333333334,
+              "recall": 0.8984615384615384
+            },
+            "jetson": {
+              "frames": 46,
+              "tp": 292,
+              "fp": 8,
+              "fn": 33,
+              "precision": 0.9733333333333334,
+              "recall": 0.8984615384615384
+            }
+          },
+          "robot": {
+            "v5": {
+              "frames": 46,
+              "tp": 0,
+              "fp": 25,
+              "fn": 21,
+              "precision": 0.0,
+              "recall": 0.0
+            },
+            "v7": {
+              "frames": 46,
+              "tp": 7,
+              "fp": 22,
+              "fn": 14,
+              "precision": 0.2413793103448276,
+              "recall": 0.3333333333333333
+            },
+            "v8": {
+              "frames": 46,
+              "tp": 6,
+              "fp": 21,
+              "fn": 15,
+              "precision": 0.2222222222222222,
+              "recall": 0.2857142857142857
+            },
+            "jetson": {
+              "frames": 46,
+              "tp": 6,
+              "fp": 21,
+              "fn": 15,
+              "precision": 0.2222222222222222,
+              "recall": 0.2857142857142857
+            }
+          }
+        }
+      }
+    },
+    "challenge": {
+      "frames": 8,
+      "reference": "3245db21927534711f4ffd4b8d70d6b306d0e492a85f615af8b3a4c5080b0778",
+      "total_ms_p50_95_99": [
+        12.699444999839216,
+        15.03755285001489,
+        15.42515377002701
+      ],
+      "cuda_preprocessed": 0,
+      "grouped": {
+        "frames_agreeing": 8,
+        "frames_same_id_sets": 8,
+        "fuel_boxes": 0,
+        "clusters": 0,
+        "total_ms_p50_95_99": [
+          12.245144999951663,
+          20.625901700077517,
+          21.93147954014421
+        ]
+      },
+      "desktop_agreement_iou50": {
+        "fuel": {
+          "matched": 0,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": null
+        },
+        "robot": {
+          "matched": 2,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": [
+            0.0010467171669006348,
+            0.0010830879211425782
+          ]
+        }
+      },
+      "standard": {
+        "champs-practice": {
+          "robot": {
+            "v5": {
+              "frames": 1,
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0
+            },
+            "v7": {
+              "frames": 1,
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0
+            },
+            "v8": {
+              "frames": 1,
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0
+            },
+            "jetson": {
+              "frames": 1,
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0
+            }
+          }
+        },
+        "maryward": {
+          "robot": {
+            "v5": {
+              "frames": 7,
+              "tp": 1,
+              "fp": 1,
+              "fn": 5,
+              "precision": 0.5,
+              "recall": 0.16666666666666666
+            },
+            "v7": {
+              "frames": 7,
+              "tp": 1,
+              "fp": 1,
+              "fn": 5,
+              "precision": 0.5,
+              "recall": 0.16666666666666666
+            },
+            "v8": {
+              "frames": 7,
+              "tp": 1,
+              "fp": 1,
+              "fn": 5,
+              "precision": 0.5,
+              "recall": 0.16666666666666666
+            },
+            "jetson": {
+              "frames": 7,
+              "tp": 1,
+              "fp": 1,
+              "fn": 5,
+              "precision": 0.5,
+              "recall": 0.16666666666666666
+            }
+          }
+        }
+      }
+    },
+    "confirm": {
+      "frames": 238,
+      "reference": "d75fa4701178d1b7eb26e47e8718eed07d03085f39040431a5d7950512de76d0",
+      "total_ms_p50_95_99": [
+        16.82805949997146,
+        18.88738975014803,
+        20.13253955009077
+      ],
+      "cuda_preprocessed": 0,
+      "grouped": {
+        "frames_agreeing": 238,
+        "frames_same_id_sets": 238,
+        "fuel_boxes": 16,
+        "clusters": 0,
+        "total_ms_p50_95_99": [
+          10.978826499922434,
+          18.26026400008231,
+          23.142729780136047
+        ]
+      },
+      "desktop_agreement_iou50": {
+        "fuel": {
+          "matched": 16,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": [
+            0.0011633336544036865,
+            0.004148721694946289
+          ]
+        },
+        "robot": {
+          "matched": 64,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": [
+            0.0006317794322967529,
+            0.0014775961637496931
+          ]
+        }
+      },
+      "continuity": {
+        "v8_tracks": {
+          "links": 22,
+          "switches": 1,
+          "found_after_gap": 1,
+          "same_id_after_gap": 1
+        },
+        "jetson": {
+          "links": 22,
+          "switches": 1,
+          "found_after_gap": 1,
+          "same_id_after_gap": 1
+        }
+      },
+      "tracked": {
+        "v5": {
+          "frames": 126,
+          "tp": 26,
+          "fp": 10,
+          "fn": 22,
+          "precision": 0.7222222222222222,
+          "recall": 0.5416666666666666
+        },
+        "v7_tracks": {
+          "frames": 126,
+          "tp": 27,
+          "fp": 7,
+          "fn": 21,
+          "precision": 0.7941176470588235,
+          "recall": 0.5625
+        },
+        "v8_tracks": {
+          "frames": 126,
+          "tp": 27,
+          "fp": 6,
+          "fn": 21,
+          "precision": 0.8181818181818182,
+          "recall": 0.5625
+        },
+        "jetson": {
+          "frames": 126,
+          "tp": 27,
+          "fp": 6,
+          "fn": 21,
+          "precision": 0.8181818181818182,
+          "recall": 0.5625
+        }
+      }
+    },
+    "motion": {
+      "frames": 470,
+      "reference": "017f91f87f4343b29492b90d8eb5817798dbcabfd9fc34846b6117e9f3d0051d",
+      "total_ms_p50_95_99": [
+        17.91707550000865,
+        18.48266614994145,
+        18.655446379941623
+      ],
+      "cuda_preprocessed": 0,
+      "grouped": {
+        "frames_agreeing": 470,
+        "frames_same_id_sets": 470,
+        "fuel_boxes": 92,
+        "clusters": 0,
+        "total_ms_p50_95_99": [
+          10.703545499950451,
+          16.313353050088608,
+          18.92366691007055
+        ]
+      },
+      "desktop_agreement_iou50": {
+        "fuel": {
+          "matched": 91,
+          "desktop_only": 0,
+          "device_only": 1,
+          "abs_confidence_delta_p50_95": [
+            0.0011879801750183105,
+            0.003910630941390991
+          ]
+        },
+        "robot": {
+          "matched": 397,
+          "desktop_only": 1,
+          "device_only": 1,
+          "abs_confidence_delta_p50_95": [
+            0.0005532503128051758,
+            0.0017986893653869629
+          ]
+        }
+      },
+      "tracked": {
+        "v5": {
+          "frames": 99,
+          "tp": 68,
+          "fp": 23,
+          "fn": 28,
+          "precision": 0.7472527472527473,
+          "recall": 0.7083333333333334
+        },
+        "v7_tracks": {
+          "frames": 99,
+          "tp": 66,
+          "fp": 23,
+          "fn": 30,
+          "precision": 0.7415730337078652,
+          "recall": 0.6875
+        },
+        "v8_tracks": {
+          "frames": 99,
+          "tp": 64,
+          "fp": 26,
+          "fn": 32,
+          "precision": 0.7111111111111111,
+          "recall": 0.6666666666666666
+        },
+        "jetson": {
+          "frames": 99,
+          "tp": 64,
+          "fp": 27,
+          "fn": 32,
+          "precision": 0.7032967032967034,
+          "recall": 0.6666666666666666
+        }
+      }
+    },
+    "occluded": {
+      "frames": 238,
+      "reference": "954534ce6985b866818e18a4af979895511b131b40818355e2c13469632920a5",
+      "total_ms_p50_95_99": [
+        15.89622550011427,
+        17.751778249987638,
+        17.97227099003294
+      ],
+      "cuda_preprocessed": 0,
+      "grouped": {
+        "frames_agreeing": 238,
+        "frames_same_id_sets": 238,
+        "fuel_boxes": 16,
+        "clusters": 0,
+        "total_ms_p50_95_99": [
+          11.096878999978799,
+          20.562505550083184,
+          21.98527618999833
+        ]
+      },
+      "desktop_agreement_iou50": {
+        "fuel": {
+          "matched": 16,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": [
+            0.0011633336544036865,
+            0.003201812505722046
+          ]
+        },
+        "robot": {
+          "matched": 58,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": [
+            0.000641167163848877,
+            0.001600159704685211
+          ]
+        }
+      },
+      "continuity": {
+        "v8_tracks": {
+          "links": 14,
+          "switches": 0,
+          "found_after_gap": 3,
+          "same_id_after_gap": 3
+        },
+        "jetson": {
+          "links": 14,
+          "switches": 0,
+          "found_after_gap": 3,
+          "same_id_after_gap": 3
+        }
+      },
+      "tracked": {
+        "v5": {
+          "frames": 126,
+          "tp": 23,
+          "fp": 12,
+          "fn": 25,
+          "precision": 0.6571428571428571,
+          "recall": 0.4791666666666667
+        },
+        "v7_tracks": {
+          "frames": 126,
+          "tp": 19,
+          "fp": 9,
+          "fn": 29,
+          "precision": 0.6785714285714286,
+          "recall": 0.3958333333333333
+        },
+        "v8_tracks": {
+          "frames": 126,
+          "tp": 20,
+          "fp": 7,
+          "fn": 28,
+          "precision": 0.7407407407407407,
+          "recall": 0.4166666666666667
+        },
+        "jetson": {
+          "frames": 126,
+          "tp": 20,
+          "fp": 7,
+          "fn": 28,
+          "precision": 0.7407407407407407,
+          "recall": 0.4166666666666667
+        }
+      }
+    },
+    "turn": {
+      "frames": 115,
+      "reference": "f0be369bae9dbbfac9d5bc81f13ce23b37200d0be67650a725cbeb1149b71461",
+      "total_ms_p50_95_99": [
+        16.026869999905102,
+        17.812850000109393,
+        18.127304419926986
+      ],
+      "cuda_preprocessed": 0,
+      "grouped": {
+        "frames_agreeing": 115,
+        "frames_same_id_sets": 115,
+        "fuel_boxes": 238,
+        "clusters": 3,
+        "total_ms_p50_95_99": [
+          11.578708999877563,
+          18.931404999875667,
+          19.728586739861385
+        ]
+      },
+      "desktop_agreement_iou50": {
+        "fuel": {
+          "matched": 240,
+          "desktop_only": 0,
+          "device_only": 1,
+          "abs_confidence_delta_p50_95": [
+            0.000723719596862793,
+            0.002456536889076233
+          ]
+        },
+        "robot": {
+          "matched": 115,
+          "desktop_only": 0,
+          "device_only": 0,
+          "abs_confidence_delta_p50_95": [
+            0.0006923675537109375,
+            0.0020121097564697265
+          ]
+        }
+      },
+      "continuity": {
+        "v8_tracks": {
+          "links": 110,
+          "switches": 0,
+          "found_after_gap": 0,
+          "same_id_after_gap": 0
+        },
+        "jetson": {
+          "links": 110,
+          "switches": 0,
+          "found_after_gap": 0,
+          "same_id_after_gap": 0
+        }
+      },
+      "tracked": {
+        "v5": {
+          "frames": 111,
+          "tp": 97,
+          "fp": 0,
+          "fn": 14,
+          "precision": 1.0,
+          "recall": 0.8738738738738738
+        },
+        "v7_tracks": {
+          "frames": 111,
+          "tp": 111,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "v8_tracks": {
+          "frames": 111,
+          "tp": 111,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "jetson": {
+          "frames": 111,
+          "tp": 111,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      }
+    }
+  },
+  "engine": "490a5756544296c20e4b8f417a367e8197702a4b5976d6a7f21d91381c43bfb5",
+  "live": {},
+  "dashboard": {
+    "brio-dashboard-1": {
+      "frames": 299,
+      "duration_s": 9.955884999999999,
+      "receipt_fps": 29.932045217476904,
+      "max_receipt_gap_ms": 48.53899999999976,
+      "receipt_gaps_over_50ms": 0,
+      "reader_skips": 0,
+      "gpu_step_samples": 299,
+      "detections": 11,
+      "ms_p50_95_99": {
+        "latency_ms": [
+          12.984858999971038,
+          19.309078599894733,
+          23.248671119936258
+        ],
+        "detector_ms": [
+          12.328409000019747,
+          18.791886500002864,
+          22.152743159958835
+        ]
+      }
+    },
+    "brio-dashboard-2": {
+      "frames": 299,
+      "duration_s": 9.955414000000001,
+      "receipt_fps": 29.933461330689006,
+      "max_receipt_gap_ms": 53.25500000000011,
+      "receipt_gaps_over_50ms": 1,
+      "reader_skips": 0,
+      "gpu_step_samples": 299,
+      "detections": 6,
+      "ms_p50_95_99": {
+        "latency_ms": [
+          12.778561999994054,
+          19.894301599879324,
+          22.155797020022863
+        ],
+        "detector_ms": [
+          12.149342000157048,
+          19.37748069997269,
+          21.49447452003187
+        ]
+      }
+    },
+    "brio-dashboard-3": {
+      "frames": 299,
+      "duration_s": 9.957743,
+      "receipt_fps": 29.92646024304905,
+      "max_receipt_gap_ms": 45.95999999999998,
+      "receipt_gaps_over_50ms": 0,
+      "reader_skips": 0,
+      "gpu_step_samples": 299,
+      "detections": 30,
+      "ms_p50_95_99": {
+        "latency_ms": [
+          12.907913999924858,
+          20.669677999967462,
+          22.683086939982765
+        ],
+        "detector_ms": [
+          12.265166999895882,
+          20.08929479991366,
+          22.24838109996197
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+# Opt-in desktop bench. No NT, no pickup output, no stereo or field pose.
+device_role: jetson_objects
+networktables: {enabled: false, team: 1086, table: /CustomVision/v8-preview, period_ms: 10}
+max_frame_age_ms: 100
+dashboard: {enabled: true, host: 127.0.0.1, port: 5801, stream_fps: 10, stream_width: 640, jpeg_quality: 65}
+pipelines:
+  - name: intake_objects
+    type: object
+    enabled: true
+    camera: {source: 0, backend: v4l2, v4l2_buffers: 2, fourcc: MJPG, width: 1280, height: 720, fps: 30, controls: {}}
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: tensorrt
+      task: detect
+      output_format: yolov8_raw
+      model_path: ../models/engine/v8-fp16.engine
+      labels: [fuel, robot]
+      input_size: [512, 512]
+      confidence_threshold: 0.25
+      iou_threshold: 0.45
+      cuda_preprocess: true
+      temporal_robots: true
+      group_fuel: true
+      refine_small_fuel: false
+      check_fuel_shape: false

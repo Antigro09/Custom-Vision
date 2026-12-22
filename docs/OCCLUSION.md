@@ -38,7 +38,40 @@ A second [Troy practice replay](benchmarks/v8-practice.json) follows one active 
 
 On 1,053 color practice frames all three found 4,857 of 5,901 labeled balls with 273 extras. That gives **94.68% precision and 82.31% recall** before grouping. We checked identical raw FUEL and box channels plus decoded FUEL detections on 1,913 historical images, eight snapshots, 2,028 transformed images and 1,061 video frames including context and reused scenes. The desktop application matched all 1,913 images and all 1,061 video frames with grouping off and on. Video checks also compare track IDs and recovery flags.
 
-V8 forward pass plus decoding took 27.0 ms median and 45.9 ms p95 on this Mac during concurrent work. V7 was 26.1 and 44.1 ms. That excludes capture, stereo, publication and path planning. TensorRT speed and precision on the Jetson are still unknown.
+V8 forward pass plus decoding took 27.0 ms median and 45.9 ms p95 on this Mac during concurrent work. V7 was 26.1 and 44.1 ms. That excludes capture, stereo, publication and path planning.
+
+## What happened on the Jetson
+
+[Device results](benchmarks/jetson-v8.json) · [Brio profile](../config/v8-brio-bench.yaml)
+
+On December 21 we built V8 on the 8 GB Orin Nano running L4T 36.4.7 and TensorRT 10.3 in MAXN_SUPER. The level 4 build hadn't saved the engine after almost 12 minutes, so we stopped it. Level 2 finished in about 194 seconds. We used the same ONNX, FP16 enabled, one 512 × 512 input, two classes and the original thresholds.
+
+**Live in Chromium.** Brio 101 at 1280 × 720 MJPG, robot tracking and FUEL grouping on. The app received about 30 frames a second. The preview updates at most 10 times per second at 640 × 360. NT, AprilTags, stereo and driving were off. The three separate dashboard exports below were taken between replay jobs. Each covers about 10 seconds. FPS uses completed results received by the dashboard. Latency starts when the host finishes reading the frame and ends after processing. Sensor exposure, USB transport and browser rendering are outside it.
+
+| Sample | Results | FPS | Latency median | Latency p95 | Longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 299 | 29.93 | 12.98 ms | 19.31 ms | 48.54 ms |
+| 2 | 299 | 29.93 | 12.78 ms | 19.89 ms | 53.26 ms |
+| 3 | 299 | 29.93 | 12.91 ms | 20.67 ms | 45.96 ms |
+
+All 897 results reported CUDA preprocessing. The reader skipped zero frames within those samples. This doesn't rule out USB or exposure slowdowns. During compilation a separate camera-only sample fell to 20 FPS. A short repeat reached about 30 FPS with dynamic frame rate both on and off. We restored the original automatic setting. The live scene had no ground truth. Its 47 reported detections could include errors or repeated views of the same object.
+
+**Same recorded images, different backend.** We replayed 2,982 inputs including context and reused scenes. Inference used TensorRT throughout. Only 110 historical images matched the configured 1280 × 720 CUDA preprocessing shape. Other shapes went through the general OpenCV resize. Compare the following counts before grouping. Each entry shows matches / extras.
+
+| Scored set | Desktop V7 | Desktop V8 | Jetson V8 |
+| --- | ---: | ---: | ---: |
+| Color FUEL | 4,857 / 273 | 4,857 / 273 | 4,857 / 273 |
+| Historical robots | 233 / 71 | 233 / 72 | 233 / 73 |
+| Short onboard | 27 / 7 | 27 / 6 | 27 / 6 |
+| Longer onboard | 66 / 23 | 64 / 26 | 64 / 27 |
+| Artificial obstruction | 19 / 9 | 20 / 7 | 20 / 7 |
+| Practice turn | 111 / 0 | 111 / 0 | 111 / 0 |
+
+We ran the same inputs again with grouping enabled. All 2,982 frames matched the reference grouping of individual Jetson detections, including counts and boxes within 0.1 pixel and scores within 0.001. There were 771 cluster boxes. Robot ID and recovery-flag sets stayed the same per frame. This checks consistency and doesn’t certify identity through crossings.
+
+V8 still misses 269 of 502 historical robot appearances. Keep the installed detector available. Timing on mixed-resolution replay includes competing workloads during part of the run. Use the live samples above for camera performance. Prediction agreement in the JSON pairs same-class boxes at 0.5 IoU, independently of ground truth. Confidence deltas cover matched predictions only.
+
+A Jetson practice-turn detection reached the world-model subscriber with a simulated disparity plane and synthetic timestamps. The projected surface landed at (2.00, 2.02) m as expected. A single observation has no velocity or acceleration. We still need measured stereo and time-aligned pose history before testing avoidance on a moving robot.
 
 ## Reproduce locally
 
@@ -61,10 +94,43 @@ PYTHONPATH=.:../FRC-World-Model .venv/bin/python -m scripts.check_traffic_bridge
 
 The bridge checks a real practice detection with a **synthetic** disparity plane and timestamps. It traverses depth segmentation, one-to-one association, wire serialization, schema validation and capture-time pose projection. A separate runtime test joins detection and depth in headless mode with the independent stop guard still blocked.
 
+## Repeat the Jetson bench run
+
+Keep the installed app and calibration in place. Use a separate checkout on the board with the JetPack Python environment, the private ONNX and its JSON sidecar, and copies of the six replay indexes and their referenced images under `data/`. The engine and result directories must be new. Keep the trained files, images and individual predictions out of Git.
+
+```sh
+export JETSON_PYTHON="$HOME/Documents/Custom-Vision/.venv/bin/python"
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1
+bash scripts/build_cuda_preprocess.sh
+bash scripts/build_fuel_decode.sh
+VISION_TRT_BUILDER_LEVEL=2 "$JETSON_PYTHON" -m scripts.stage_v8 models/bench-v8/v8.onnx models/engine --tensorrt
+"$JETSON_PYTHON" -m custom_vision.app --config config/v8-brio-bench.yaml --check
+"$JETSON_PYTHON" -m scripts.replay_jetson_v8 models/engine/bench-settings.json results
+"$JETSON_PYTHON" -m scripts.replay_jetson_v8 models/engine/bench-settings.json results/grouped --grouped
+# Confirm the Brio is video0 and has no other owner first.
+"$JETSON_PYTHON" -m custom_vision.app --config config/v8-brio-bench.yaml --no-nt --headless --max-frames 900 --stdout-json >results/brio-repeat.jsonl
+```
+
+For a preview, omit `--headless`, `--stdout-json`, the redirection and frame count. Forward the loopback dashboard from the laptop with `ssh -N -L 5801:127.0.0.1:5801 jetsonorin@photonvision.local` and open [the local dashboard](http://127.0.0.1:5801). Stop with Ctrl+C. Leave NT off. This profile doesn’t install a startup service.
+
+To repeat the visible test, run the preview with Chromium open. With replay jobs stopped, export three disjoint samples on the Jetson.
+
+```sh
+for n in 1 2 3; do
+  sleep 11
+  curl -fsS http://127.0.0.1:5801/api/performance.csv -o "results/brio-dashboard-$n.csv"
+done
+```
+
+The optional headless JSON log is a separate experiment. This run used the visible dashboard only. Copy the results directory back to the laptop under `data/v8-device/` and run from Custom Vision.
+
+```sh
+.venv/bin/python -m scripts.jetson_v8_report data/v8-device/results data/v8-device/report.json
+PYTHONPATH=.:../FRC-World-Model .venv/bin/python -m scripts.check_traffic_bridge --jetson-results data/v8-device/results
+```
+
 ## Next bench session
 
-1. Transfer the private ONNX and its matching JSON to a new directory on the Jetson with the updated code. Run `python -m scripts.stage_v8 /path/to/v8.onnx models/v8-device-trial --tensorrt` on that Jetson. This builds a separate FP16 engine and a detector settings file. It doesn’t change the running service. Use its settings only in an isolated bench profile. Preserve existing camera controls, calibration and live configuration.
-2. Replay the same frames with the staged engine. Check confidence drift, detector and end-to-end p95 latency, dropped frames, thermal throttling and power. Check grouping off and on. Keep the established detector available for rollback. AprilTag localization stays on the Orange Pi.
-3. With [verified stereo and timing](FUEL.md), use metric pickup, `temporal_robots: true` and the shared labels in order. Reuse same-pair depth regions. Only a unique measured overlap from a current strong robot box can publish a face. Missing depth stays missing. Independent obstacle discs, blocked status, pickup targets and FUEL grouping keep their own meanings.
-4. Enable the [world-model traffic comparison](../../FRC-World-Model/docs/TRAFFIC.md) on the independent read-only subscriber. Compare vetoes, ID switches, unexpected clearance and missed stops with time-aligned odometry. The roboRIO still owns the robot. No motor command comes from this comparison.
-5. Record continuous synchronized left and right frames at full camera rate with source timestamps, pose history, real dropouts, mount ID, exposure and calibration revision. Get a high center mount, low bumper view and side view. Record complete runs with two robots passing in opposite directions, a robot crossing behind the intake, sudden stops, FUEL piles and an empty lane. Label persistent IDs, visible boxes and occlusion. Keep complete drives and at least one whole mount out of training. One forward stereo camera can’t see behind the robot.
+1. With [verified stereo and timing](FUEL.md), use metric pickup, `temporal_robots: true` and the shared labels in order. Reuse same-pair depth regions. Only a unique measured overlap from a current strong robot box can publish a face. Missing depth stays missing. Independent obstacle discs, blocked status, pickup targets and FUEL grouping keep their own meanings.
+2. Enable the [world-model traffic comparison](../../FRC-World-Model/docs/TRAFFIC.md) on the independent read-only subscriber. Compare vetoes, ID switches, unexpected clearance and missed stops with time-aligned odometry. The roboRIO still owns the robot. No motor command comes from this comparison.
+3. Record continuous synchronized left and right frames at full camera rate with source timestamps, pose history, real dropouts, mount ID, exposure and calibration revision. Get a high center mount, low bumper view and side view. Record complete runs with two robots passing in opposite directions, a robot crossing behind the intake, sudden stops, FUEL piles and an empty lane. Label persistent IDs, visible boxes and occlusion. Keep complete drives and at least one whole mount out of training. One forward stereo camera can’t see behind the robot.

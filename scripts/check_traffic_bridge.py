@@ -1,5 +1,6 @@
 """Offline cross-repo contract check using a real V8 frame and synthetic disparity and timing."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -15,23 +16,35 @@ from scripts.stage_v8 import PIN
 from scripts.turn_replay import turn
 
 
-def bridge():
+def bridge(jetson_results=None):
     from frc_world_model.traffic import TrafficShadow
     from frc_world_model.vision_inbox import VisionInbox, VisionReceipt
     from tools.benchmark_decisions import fixture_request
     from tools.traffic_replay import SOURCE, frame
 
-    cfg = json.loads(Path("models/bench-v8/bench-settings.json").read_text())
-    if digest(Path(cfg["model_path"])) != PIN:
-        raise ValueError("Wrong model")
-    run = ObjectPipeline(cfg)
-    try:
-        # A real practice image has no stereo labels. Never treat the synthetic plane as ground truth.
-        p, _, stamp = next(turn())
-        image = cv2.imread(str(p))
-        hits = run.process(image, captured=stamp)
-    finally:
-        run.close()
+    # A practice image has no stereo labels. Never treat the synthetic plane as ground truth.
+    p, _, stamp = next(turn())
+    image = cv2.imread(str(p))
+    if jetson_results is None:
+        cfg = json.loads(Path("models/bench-v8/bench-settings.json").read_text())
+        if digest(Path(cfg["model_path"])) != PIN:
+            raise ValueError("Wrong model")
+        run = ObjectPipeline(cfg)
+        try:
+            hits = run.process(image, captured=stamp)
+        finally:
+            run.close()
+    else:
+        replay = json.loads((jetson_results / "turn.json").read_text())
+        if (
+            replay["model"] != PIN
+            or replay["panel"] != "turn"
+            or not replay["temporal"]
+            or replay["reference"] != digest(Path("data/joint-v8-turn/frames.json"))
+            or replay["rows"][0]["sha256"] != digest(p)
+        ):
+            raise ValueError("Jetson replay does not match the practice frame")
+        hits = replay["rows"][0]["hits"]
     h, w = image.shape[:2]
     depth = DepthWatch(
         {
@@ -82,4 +95,6 @@ def bridge():
 
 
 if __name__ == "__main__":
-    bridge()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jetson-results", type=Path)
+    bridge(parser.parse_args().jetson_results)
