@@ -1,0 +1,15 @@
+#!/bin/bash
+# When running the two-model profile on a six-core Orin, leave CPUs 4/5
+# available to the independent motion client. Confine hints to this process.
+set -eu
+if [[ $(nproc --all) == 6 ]] && taskset -pc 0-3 $$ >/dev/null 2>&1; then
+    echo 'Using CPUs 0 through 3 for the camera'
+    if command -v uclampset >/dev/null && uclampset -m 768 -p $$ >/dev/null 2>&1; then
+        echo 'Enabled camera CPU utilization hint'
+    fi
+fi
+# The private SD launcher sources this before exec. The desktop service
+# installs it as /opt/vision/bin/start and supplies the app as argv.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    exec "$@"
+fi

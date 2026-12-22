@@ -45,7 +45,7 @@ def stage(out, model_dir=Path("models/fuel-512-full")):
                  "native/fuel_decode.cpp", "scripts/build_fuel_decode.sh", "scripts/benchmark_clusters.py", "scripts/benchmark_fuel_groups.py",
                  "scripts/benchmark_fuel_checks.py",
                  "native/cuda_preprocess.cu", "native/APRILTAG_LICENSE.txt", "scripts/build_cuda_preprocess.sh", "scripts/build_pupil.sh", "scripts/optimize_pupil.py",
-                 "scripts/build_engine.sh", "scripts/evaluate_fuel.py", "scripts/benchmark_objects.py", "scripts/benchmark_tags.py",
+                 "scripts/jetson_gpu_floor.py", "scripts/build_engine.sh", "scripts/evaluate_fuel.py", "scripts/benchmark_objects.py", "scripts/benchmark_tags.py",
                  "scripts/screen_calibration.py", "tools/CameraTarget.swift", "tools/tag-board.html",
                  "deploy/jetson/camera_profiles.py", "deploy/jetson/device.sh", "deploy/jetson/README.md",
                  "deploy/jetson/parity.py"):

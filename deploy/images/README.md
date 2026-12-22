@@ -1,15 +1,19 @@
-# Team 1086 • SD images v1
+# Team 1086 • Jetson SD v2 and Orange Pi SD v1
 
 Both stations start Custom Vision automatically and look for the team 1086 NT4 server. Use Ethernet on the robot network. The Java camera stream is enabled. The camera does not command the drivetrain.
 
 | Target | Download | Output | Default |
 | --- | --- | --- | --- |
 | Plain Orange Pi 5 | [Unpaired image](https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v1/1086-tags-orangepi5-arm64.img.xz) | 2.70 GB | Native AprilTags, 1280×800 MJPEG, 60 Hz requested |
-| Jetson Orin Nano developer kit with JetPack 6 firmware | [Image delta](https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v1/1086-objects-orin-nano.img.delta) plus [NVIDIA base](https://developer.nvidia.com/downloads/embedded/L4T/r36_Release_v4.4/jp62-r1-orin-nano-sd-card-image.zip) | 24.09 GB | CUDA and TensorRT FUEL, 1280×720 MJPEG, 30 Hz requested |
+| Jetson Orin Nano developer kit with JetPack 6 firmware | [Image delta](https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v2/1086-objects-orin-nano.img.delta) plus [NVIDIA base](https://developer.nvidia.com/downloads/embedded/L4T/r36_Release_v4.4/jp62-r1-orin-nano-sd-card-image.zip) | 24.09 GB | CUDA and TensorRT FUEL, 1280×720 MJPEG, 30 Hz requested |
+
+## What changed on the Jetson
+
+The public v2 image runs the released FUEL detector. It builds FP16 locally at TensorRT optimization level 2 and requests a guarded 1020 MHz GPU minimum while the camera app is active. It includes the updated decoder. The team's separate private V8 + motion card also carries the two-class weights and a read-only world model. Those weights are excluded from this download. [Performance and startup checks](../../docs/JETSON_GPU.md) cover the tested machine and differences.
 
 ## Make a flashable card
 
-Download [prepare.py](https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v1/prepare.py) to an empty directory on your laptop. Run the command for your board from that directory. Requires Python 3.9+, curl and OpenSSH. Allow 40 GB free for the Jetson. The tool checks SHA-256 and creates a regular file. It never selects a drive.
+Download [prepare.py](https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v2/prepare.py) to an empty directory on your laptop. Run the command for your board from that directory. Requires Python 3.9+, curl and OpenSSH. Allow 40 GB free for the Jetson. The tool checks SHA-256 and creates a regular file. It never selects a drive.
 
 ```sh
 python3 prepare.py orangepi5
@@ -32,7 +36,7 @@ The Pi app ran on a physical board with a calibrated Brio. The image readback te
 
 Measure each camera's intrinsics, mount and tag size, install the correct field layout and test against surveyed poses. The public Pi image contains no personal calibration. The Jetson's default single-camera model reports pixels. Metric pickup requires the matched stereo inputs, stereo calibration and robot transform. Verify GPU inference, power, cooling, exposure, time sync and radio recovery under match conditions before enabling autonomous motion.
 
-[Pi setup](https://github.com/Antigro09/Custom-Vision/tree/vision-sd-v1/deploy/orangepi) · [Jetson setup](https://github.com/Antigro09/Custom-Vision/tree/vision-sd-v1/deploy/jetson/sd) · [Java API](https://github.com/Antigro09/Custom-Vision-Java) · [Source and training steps](https://github.com/Antigro09/Custom-Vision/blob/vision-sd-v1/docs/FUEL.md)
+[Pi setup](https://github.com/Antigro09/Custom-Vision/tree/vision-sd-v1/deploy/orangepi) · [Jetson setup](https://github.com/Antigro09/Custom-Vision/tree/vision-sd-v2/deploy/jetson/sd) · [Java API](https://github.com/Antigro09/Custom-Vision-Java) · [Source and training steps](https://github.com/Antigro09/Custom-Vision/blob/vision-sd-v1/docs/FUEL.md)
 
 The FUEL model uses [Ultralytics YOLO26](https://huggingface.co/Ultralytics/YOLO26) and [Project516 REBUILT FUEL](https://huggingface.co/datasets/project516/rebuilt-fuel-dataset) under [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html). The model export and validation examples retain provenance in `/opt/vision/PUBLIC-SOURCES.json`. NVIDIA components come directly from NVIDIA. The Pi uses [Armbian](https://www.armbian.com/orangepi-5/) and [AprilTag 3.4.5](https://github.com/AprilRobotics/apriltag/tree/94be783968e5091bcc9972c72c84fd63efce2935).
 

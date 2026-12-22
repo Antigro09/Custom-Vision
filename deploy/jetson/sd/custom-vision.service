@@ -13,6 +13,8 @@ StateDirectory=custom-vision
 WorkingDirectory=/opt/vision
 Environment=HOME=/var/lib/custom-vision
 ExecStart=/opt/vision/bin/start
+Environment=VISION_TRT_BUILDER_LEVEL=2
+ExecStartPost=-+/usr/bin/systemd-run --collect --unit=vision-gpu-${MAINPID} --property=NoNewPrivileges=yes --property=ProtectHome=yes --property=ProtectSystem=full /usr/bin/python3 -I /opt/vision/scripts/jetson_gpu_floor.py ${MAINPID} --mhz 1020 --wait-exec
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=20

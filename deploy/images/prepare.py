@@ -13,12 +13,13 @@ import tempfile
 import zipfile
 import zlib
 
-RELEASE = "https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v1/"
+PI_RELEASE = "https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v1/"
+JET_RELEASE = "https://github.com/Antigro09/Custom-Vision/releases/download/vision-sd-v2/"
 JETPACK = "https://developer.nvidia.com/downloads/embedded/L4T/r36_Release_v4.4/jp62-r1-orin-nano-sd-card-image.zip"
 BASE_SHA = "3cfaa8346b96aa82529cdb72faf4550cbb43ecee1efc6f1b616d52dfe199916d"
 PI_SHA = "f4aa8b1ff64f000159f2339264a65deab633626a009180253aae2025acb595fc"
-PATCH_SHA = "b5398caf724cd0ba5584b5759513bacdd2aeeb59fa2bbd2c034ba01ccd6296ad"
-FINAL_SHA = "a6642260ef2fd1233d7dfaf08744abaa37b969dfb915ac17b728f696ffc37720"
+PATCH_SHA = "5e5a4570b6d540ca756c1cc4aace2e091c69dc6724e0892e5073a42c6e9a6bfd"
+FINAL_SHA = "9e5290899b1ec6c44ceb15026998f03d3b072619e42258cd72d7076a2b49ffa7"
 PI = "1086-tags-orangepi5-arm64.img"
 JET = "1086-objects-orin-nano.img"
 SLOT = b"# CUSTOM-VISION-PAIR-ED25519".ljust(80, b" ") + b"\n"
@@ -117,9 +118,9 @@ def main():
         parser.error(f"Move {target} aside before preparing another image")
     if pi:
         key = public_key(args.public_key)
-        image = get(Path(PI+".xz"), RELEASE+PI+".xz", PI_SHA)
+        image = get(Path(PI+".xz"), PI_RELEASE+PI+".xz", PI_SHA)
     else:
-        patch = get(Path(JET+".delta"), RELEASE+JET+".delta", PATCH_SHA)
+        patch = get(Path(JET+".delta"), JET_RELEASE+JET+".delta", PATCH_SHA)
         base = get(args.base or Path(JETPACK.split("/")[-1]), JETPACK, BASE_SHA)
     print("Preparing", target, flush=True)
     with tempfile.TemporaryDirectory(dir=".") as work:

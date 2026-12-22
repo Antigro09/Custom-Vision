@@ -1,4 +1,4 @@
-# Team 1086 USB recovery kit • v1
+# Team 1086 USB recovery
 
 These are boot disks for a cold restart. Each USB drive runs its own copy of Custom Vision. It leaves the SD card alone. Keep the two original microSD cards and label each stick with its board and role.
 
@@ -6,8 +6,9 @@ These are boot disks for a cold restart. Each USB drive runs its own copy of Cus
 | --- | --- | --- |
 | `1086-tags-orangepi5-usb.img` | 16 GB or larger | Plain Orange Pi 5, AprilTags. Uses the prepared SD image's SSH public key. |
 | `1086-objects-orin-nano-usb.img` | 64 GB or larger | Jetson Orin Nano developer kit, FUEL. Use compatible JetPack 6 firmware. Complete NVIDIA setup and the TensorRT engine build before competition. |
+| `1086-objects-orin-nano-v8-shadow-usb.img` | 64 GB or larger | Private Jetson test setup with the shared detector and read-only motion model. Complete the same first boot and check both services. |
 
-**Status** — File checks only. Physical USB boot, boot order and the robot network still need testing. Both images have the vision service enabled at boot and seek team 1086 NT4. Neither contains the live camera calibration. Keep paired images private.
+**Status** — File checks only. Physical USB boot, boot order and the robot network still need testing. All variants start the vision service at boot and seek team 1086 NT4. Live calibration is kept separate. Keep paired images private.
 
 ## At the bench
 
@@ -26,7 +27,7 @@ These are boot disks for a cold restart. Each USB drive runs its own copy of Cus
 
 **Failure limits.** Firmware can try another device only while it still controls startup. A partially readable card may hang after loading the kernel. A read-only filesystem or a failed vision process may also boot normally. For those cases, shut down safely, remove power and the SD, and restart on the tested USB. If SPI or UEFI is damaged, use a known-good spare SD or the board's firmware recovery procedure.
 
-## Rebuild from the prepared v1 files
+## Rebuild from the prepared SD files
 
 Use [the SD preparation guide](https://github.com/Antigro09/Custom-Vision/tree/main/deploy/images) first. On Linux use Python 3.11+, e2fsprogs, fdisk, gdisk and util-linux. Use an empty output directory on a filesystem that supports large files. Allow 55 GB of extra space for the Jetson build. Run from that directory with the scripts together.
 
@@ -35,4 +36,15 @@ python3 /path/to/deploy/images/usb.py orangepi5 /path/to/1086-tags-orangepi5-arm
 python3 /path/to/deploy/images/usb.py jetson /path/to/1086-objects-orin-nano.img
 ```
 
-The builder checks the v1 input hash, normalizing only the Pi key slot. It creates fresh GPT identifiers and an ext4 UUID, updates the Pi boot environment and fstab or the Jetson extlinux APP target, then checks the filesystem, partition geometry, boot payload, service and NT4 settings. The generated SHA-256 values are unique per build. Run in the existing Orange Pi builder container on macOS with the scripts mounted read-only and a separate work directory, no device mounts or privileged mode.
+The builder checks the Orange Pi v1 or Jetson v1/v2 input hash, normalizing only the Pi key slot. It creates fresh GPT identifiers and an ext4 UUID, updates the Pi boot environment and fstab or the Jetson extlinux APP target, then checks the filesystem, partition geometry, boot payload, service and NT4 settings. The generated SHA-256 values are unique per build. Run in the existing Orange Pi builder container on macOS with the scripts mounted read-only and a separate work directory, no device mounts or privileged mode.
+
+
+### Private Kitbot USB
+
+For the separate V8 + motion variant, use the SHA-256 recorded by [your trusted private build](../jetson/sd/README.md#private-kitbot-card). Each build has its own hash. The public image pins stay in effect for the standard commands above. Supply the private digest only for your own checked build.
+
+```sh
+python3 /path/to/deploy/images/usb.py jetson /path/to/1086-objects-orin-nano-v8-shadow.img --kitbot-sha256 YOUR_PRIVATE_BUILD_SHA256
+```
+
+The builder verifies that exact digest, the shared V8 model path, Java output, the two boot services and paired camera launcher. It gives the USB disk its own partition and filesystem IDs and a `profile=v8-shadow` marker in `/etc/1086-recovery`. After an actual USB start verify the root is on USB, check `systemctl is-active custom-vision world-model` and open both dashboards. Do the first-boot setup and engine build before relying on it. Firmware boot order still has to be tested with both pieces of media present. The USB image does not change board firmware.

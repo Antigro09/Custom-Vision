@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a USB recovery disk file from a prepared Team 1086 v1 SD image. Linux, no mounts."""
+"""Build a USB recovery disk file from a verified Team 1086 SD image. Linux, no mounts."""
 import argparse
 import hashlib
 import json
@@ -17,6 +17,7 @@ else:
     from prepare import FINAL_SHA, SLOT
 
 PI = "orangepi5"
+JETSON_V1 = "a6642260ef2fd1233d7dfaf08744abaa37b969dfb915ac17b728f696ffc37720"
 # Hash of the uncompressed release with its original public-key placeholder.
 UNPAIRED = "f6bd58e6504cf96ff86cac4754f196fb89746490758139080c83daff204cea4e"
 PAIR_OFFSET = 61816832
@@ -82,7 +83,25 @@ def root_changes(board, read, old, new, part):
     return {path: original.replace("root=/dev/mmcblk0p1", f"root=PARTUUID={uuid.UUID(part)}")}
 
 
-def customize(board, root, part):
+def approved_inputs(board, kitbot_sha256=None):
+    if kitbot_sha256 is None:
+        return (UNPAIRED,) if board == PI else (JETSON_V1, FINAL_SHA)
+    require(board == "jetson" and re.fullmatch(r"[0-9a-f]{64}", kitbot_sha256)
+            and kitbot_sha256 not in (JETSON_V1, FINAL_SHA, UNPAIRED),
+            "Use the trusted SHA-256 printed by the private Kitbot SD build")
+    return (kitbot_sha256,)
+
+
+def check_kitbot(config, service, link, launcher):
+    require("model_path: /var/lib/custom-vision/v8-fp16.engine" in config
+            and "temporal_robots: true" in config and "group_fuel: true" in config
+            and "java_stream: true" in config, "Expected the private V8 profile")
+    require("/etc/systemd/system/world-model.service" in link
+            and "ExecStart=/opt/1086-world/start" in service and "User=cv1086" in service
+            and "/opt/vision/paired-start" in launcher, "Missing paired startup")
+
+
+def customize(board, root, part, *, kitbot=False):
     def fs_uuid():
         return run("blkid", "-p", "-s", "UUID", "-o", "value", root).strip()
 
@@ -96,6 +115,8 @@ def customize(board, root, part):
     require(new != old and fs_uuid() == new, "ext4 UUID change failed")
     marker = "/etc/1086-recovery"
     changes[marker] = f"board={board}\nmedium=usb\nversion=1\n"
+    if kitbot:
+        changes[marker] += "profile=v8-shadow\n"
     # Use constant paths in debugfs commands. Verify results since debugfs may exit 0 on error.
     scratch = root.parent / "replacement"
     for path, value in changes.items():
@@ -113,6 +134,11 @@ def customize(board, root, part):
     config = read("/home/vision/Custom-Vision/config/local.yaml" if board == PI
                   else "/opt/vision/config/factory.yaml")
     require("networktables:\n  enabled: true\n  team: 1086\n" in config, "Incorrect NT4 settings")
+    if kitbot:
+        unit = "/etc/systemd/system/world-model.service"
+        check_kitbot(config, read(unit),
+                     run("debugfs", "-R", "stat " + link.replace("custom-vision", "world-model"), root),
+                     read("/opt/vision/bin/start"))
     print(f"Root UUID {new}, PARTUUID {part.lower()}", flush=True)
 
 
@@ -124,8 +150,10 @@ def copy_bytes(src, dst, count):
         count -= len(data)
 
 
-def build(board, source, directory):
-    output = directory / OUTPUT[board]
+def build(board, source, directory, *, kitbot_sha256=None):
+    pins = approved_inputs(board, kitbot_sha256)
+    private = kitbot_sha256 is not None
+    output = directory / ("1086-objects-orin-nano-v8-shadow-usb.img" if private else OUTPUT[board])
     checksum = output.with_suffix(".img.sha256")
     require(source.is_file() and not source.is_symlink(), "Expected a regular prepared SD image")
     require(not any(p.exists() or p.is_symlink() for p in (output, checksum)), "Output exists")
@@ -133,8 +161,9 @@ def build(board, source, directory):
         image, root = Path(tmp) / "usb.img", Path(tmp) / "root.ext4"
         print("Checking", source, flush=True)
         with source.open("rb") as src:
-            require(source_digest(src, board) == (UNPAIRED if board == PI else FINAL_SHA),
-                    "Not a prepared v1 image for this board")
+            require(source_digest(src, board) in pins,
+                    "Incorrect private Kitbot checksum" if private else
+                    "Expected a prepared v1 Pi or v1/v2 Jetson image for this board")
             before = layout(source)
             primary = before["partitions"][0]
             require(primary["name"] == ("rootfs" if board == PI else "APP"), "Wrong partition")
@@ -149,7 +178,7 @@ def build(board, source, directory):
         run("sgdisk", "-G", image)
         after = layout(image)
         verify_layout(before, after)
-        customize(board, root, after["partitions"][0]["uuid"])
+        customize(board, root, after["partitions"][0]["uuid"], kitbot=private)
         require(root.stat().st_size == length, "Root volume size changed")
         print("Writing and checking USB image", flush=True)
         with image.open("r+b") as out, root.open("rb") as fs:
@@ -180,6 +209,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", choices=OUTPUT)
     parser.add_argument("source", type=Path)
+    parser.add_argument("--kitbot-sha256",
+                        help="Only for private V8 disks. Use the trusted digest from private_image.")
     args = parser.parse_args()
     os.umask(0o077)
-    build(args.board, args.source, Path.cwd())
+    build(args.board, args.source, Path.cwd(), kitbot_sha256=args.kitbot_sha256)

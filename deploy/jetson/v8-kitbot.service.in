@@ -1,0 +1,24 @@
+[Unit]
+Description=1086 Custom Vision V8 (Kitbot camera telemetry)
+After=local-fs.target nv.service network.target
+RequiresMountsFor=/home/@USER@/Documents/Custom-Vision-v8
+StartLimitIntervalSec=600
+StartLimitBurst=6
+
+[Service]
+Type=simple
+User=@USER@
+SupplementaryGroups=video render
+WorkingDirectory=/home/@USER@/Documents/Custom-Vision-v8
+Environment=PYTHONPATH=/opt/1086-world/vendor
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/vision/bin/start /home/@USER@/Documents/Custom-Vision/.venv/bin/python -m custom_vision.app --config config/v8-kitbot.yaml
+ExecStartPost=-+/usr/bin/systemd-run --collect --unit=vision-gpu-${MAINPID} --property=NoNewPrivileges=yes --property=ProtectHome=yes --property=ProtectSystem=full /usr/bin/python3 -I /opt/vision/scripts/jetson_gpu_floor.py ${MAINPID} --mhz 1020 --wait-exec
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

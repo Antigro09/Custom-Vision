@@ -19,18 +19,35 @@ The board drew about 6.61 W on average at VDD_IN during the repeat, up from roug
 
 With the faster setting, every grouped result matched the original engine output exactly on 1,061 clip frames plus all 110 stills using 720p CUDA preprocessing. That includes scores, boxes, IDs and recovery flags. Compare clips in the original order because resetting a clip clears active tracks but the ID counter continues. This verifies output consistency. It doesn't fix the robot misses in the detector report.
 
-## Use the faster setting
+## What happens on boot
 
-Run the vision app normally. In a second terminal on the Jetson find its PID, then run the helper from a trusted checkout. Only the helper needs administrator rights. For the current transient preview use the following commands.
+We ran V8 and the motion model together on the Orin Nano Super. In the first five minutes after the services were restarted by a real reboot, **8,979 live Brio frames** ran at 29.93 FPS. From host read completion through processing, p95 was 7.31 ms and the maximum was 13.60 ms. The 14,985 simultaneous two-candidate motion forecasts took 4.76 ms at p95, with a maximum of 11.07 ms. One complete motion update took 17.96 ms and was discarded. [The paired benchmark](https://github.com/Antigro09/FRC-World-Model/blob/main/docs/JETSON_RESULTS.md) includes the follow-up, timing boundaries and misses. Drive commands and stereo observations were generated on localhost. A real team server, robot motion and stereo rig were absent.
+
+The installed private [Kitbot service](../deploy/jetson/v8-kitbot.service.in) uses [the V8 camera profile](../config/v8-kitbot.yaml). The [SD launcher](../deploy/jetson/sd/start) builds and checks an engine on the target board, then starts the same application. On each service start, systemd launches a separate helper, `vision-gpu-<PID>.service`, using the root-owned script at `/opt/vision/scripts/jetson_gpu_floor.py`. It waits until the launcher has become the camera application. Both the running V8 setup and the public FUEL image request 1020 MHz. No shell, desktop or browser session is required after setup.
+
+The GPU minimum applies to the whole device. The helper accepts only a supported clock within the selected power mode. It leaves CPU clocks, GPU maximum, power mode and cooling controls alone. An unsupported setting leaves normal camera startup available. Process exit, SIGTERM, SIGHUP, a lower power ceiling or a GPU or junction temperature at or above 75 °C ends the request. The helper restores the previous minimum if it still owns the value. A forced kill can bypass cleanup. The original minimum here was 306000000 Hz.
+
+On the Jetson after boot, check
 
 ```sh
-pid=$(systemctl --user show cv8-preview -p MainPID --value)
-sudo /usr/bin/python3 -I scripts/jetson_gpu_floor.py "$pid" --mhz 1020
+systemctl is-enabled custom-vision
+systemctl is-active custom-vision
+pid=$(systemctl show custom-vision -p MainPID --value)
+systemctl status "vision-gpu-$pid.service"
+cat /sys/class/devfreq/17000000.gpu/min_freq
+curl -fsS http://127.0.0.1:5801/api/status
+# Private Kitbot only
+systemctl is-active world-model
+curl -fsS http://127.0.0.1:5802/api/status
 ```
 
-The helper holds a **device-wide** minimum frequency while that process lives. It accepts only frequencies reported by the GPU within the current power mode. It leaves CPU clocks, GPU maximum, power mode and cooling controls alone. A process exit, Ctrl+C, SIGTERM, SIGHUP, a lower power limit or a GPU or junction temperature of 75 °C ends the lease. An external change to the minimum takes precedence. Abrupt termination with SIGKILL can bypass cleanup. Check the current minimum with `cat /sys/class/devfreq/17000000.gpu/min_freq`. The original minimum on this board was 306000000 Hz.
+The camera should report a connected TensorRT pipeline and `cuda_preprocess` set to true. To release the clock request for the current process, run `sudo systemctl stop "vision-gpu-$pid.service"`. A camera service restart creates a new request. Closing the preview leaves both services running.
 
-For this session, the helper runs in a transient system unit. To stop just the boost use `sudo systemctl stop vision-gpu-preview`. To stop the preview itself use `systemctl --user stop cv8-preview`. Closing Chromium alone leaves the camera service running. Neither unit is installed for boot.
+On the private paired profile, [the launcher](../deploy/jetson/paired-start) requests CPUs 0–3 and a scheduler utilization hint of 768 for the camera process on the tested six-core Orin. Motion uses CPUs 4–5 with a hint of 896. Other processes can still use those CPUs. Normal scheduling is retained when a hint is unavailable. The public FUEL-only card has no CPU split.
+
+On a Mac, run the [dashboard shortcut](../deploy/jetson/kitbot-dashboard.command) after verifying the Jetson SSH host key. Enter the Jetson login and address. The shortcut uses local ports 16801 and 16802, checks each response and opens both pages. Return closes the tunnel. Use `--check` to test both services and exit. No password is saved.
+
+The [private motion service](https://github.com/Antigro09/FRC-World-Model/blob/main/docs/JETSON.md) uses a separate CUDA graph. Its local page shows two 160 ms projections when it receives valid accepted drive samples. Both private services look for team 1086. The camera sends observations. The motion process subscribes and displays. The Brio offers no measured stereo or pickup command. The older [preview template](../deploy/jetson/v8-preview.service.in) is available for a camera-only bench with networking disabled. Use just one camera service at a time.
 
 ## Repeat the measurements
 

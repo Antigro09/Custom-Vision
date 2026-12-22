@@ -60,6 +60,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pid", type=int, help="PID of python -m custom_vision.app")
     parser.add_argument("--mhz", type=int, default=714)
+    parser.add_argument("--wait-exec", action="store_true",
+                        help="Wait for the SD launcher to finish first-boot engine compilation")
     args = parser.parse_args()
     stopping = False
 
@@ -73,9 +75,20 @@ def main():
     try:
         poll = select.poll()
         poll.register(fd, select.POLLIN)
-        argv = (Path("/proc") / str(args.pid) / "cmdline").read_bytes().split(b"\0")
-        if argv[1:3] != [b"-m", b"custom_vision.app"]:
-            raise ValueError("Expected a running Custom Vision process")
+        # The SD launcher execs Python in place after provisioning the engine.
+        # The pidfd prevents following a recycled PID when startup fails.
+        for _ in range(1800 if args.wait_exec else 1):
+            if stopping or poll.poll(0):
+                return
+            argv = (Path("/proc") / str(args.pid) / "cmdline").read_bytes().split(b"\0")
+            if argv[1:3] == [b"-m", b"custom_vision.app"]:
+                break
+            if not args.wait_exec or argv[1:2] != [b"/opt/vision/bin/start"]:
+                raise ValueError("Expected Custom Vision or its SD launcher")
+            if poll.poll(1000):
+                return
+        else:
+            raise TimeoutError("Vision did not start within 30 minutes")
         guard(args.mhz * 1_000_000, lambda ms: stopping or poll.poll(ms))
     finally:
         os.close(fd)

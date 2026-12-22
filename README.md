@@ -1,6 +1,6 @@
 # Team 1086 Custom Vision
 
-**[Download both SD images](https://github.com/Antigro09/Custom-Vision/releases/tag/vision-sd-v1)** · [Prepare a card and connect the dashboards](deploy/images/README.md) · [Checksums](deploy/images/SHA256SUMS)
+**[Jetson SD v2](https://github.com/Antigro09/Custom-Vision/releases/tag/vision-sd-v2)** · [Orange Pi SD v1](https://github.com/Antigro09/Custom-Vision/releases/tag/vision-sd-v1) · [Prepare a card and connect the dashboards](deploy/images/README.md) · [Checksums](deploy/images/SHA256SUMS)
 
 [Clone the six home projects and follow the data flow](docs/HOME.md) · [Run both detectors on the Brio](deploy/jetson/README.md)
 
@@ -8,7 +8,7 @@ The current kitbot splits the work. **Orange Pi 5** runs the [headless AprilTag 
 
 The [shared FUEL and robot detector](docs/JOINT-DETECTOR.md) has a private desktop comparison and a passive Jetson preview. See the [V3, V4 and V5 onboard comparison](docs/BALANCED-DETECTOR.md) for the one-pass model, FUEL accuracy, replay instructions and missed robots. The [V6 close-range comparison](docs/CLOSE-DETECTOR.md) covers low chassis, new 360° views and why V5 remains the first choice for passive testing. The [V7 tracking report](docs/DRIVE-DETECTOR.md) compares all three models on the same onboard footage and shows when the camera loses a robot behind its own intake. These candidates are separate from the released images.
 
-[The V8 comparison](docs/OCCLUSION.md) covers partial obstructions, blur, continuous footage and the optional stereo handoff to the world model.
+[The V8 comparison](docs/OCCLUSION.md) covers partial obstructions, blur, continuous footage and the optional stereo handoff to the world model. [Jetson startup and latency](docs/JETSON_GPU.md) covers the private two-model Kitbot setup, the public FUEL card and how to check them after boot.
 
 Start robot code with the [WPILib 2026 Java driver](../Custom-Vision-Java/docs/SEASON.md) and [offline replay](../Custom-Vision-Java/docs/Vision-Cameras.html). Print the actual camera declarations with `./deploy/orangepi/manage.sh java` or `./deploy/jetson/device.sh java config/local.yaml` on the appropriate machine. Use `java-class` in place of `java` to generate a complete `TagCameras.java` or `ObjectCameras.java` file. The bounded `camera_v1` observation is opt-in through `networktables.java_stream`. Existing JSON, POI and practice consumers can run alongside it.
 

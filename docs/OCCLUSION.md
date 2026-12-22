@@ -1,6 +1,6 @@
 # V8 · Can we still see a robot when something gets in front of it?
 
-**Keep this as a bench candidate.** We got a small gain under a synthetic obstruction and heavy blur. Regular onboard recall was flat and the longer match replay got worse. Don’t swap the installed model based on the good clip. [Open the aggregate results](benchmarks/joint-v8.json) or compare frames locally.
+**Keep this as a bench candidate.** We got a small gain under a synthetic obstruction and heavy blur. Regular onboard recall was flat and the longer match replay got worse. We enabled it in the private Kitbot setup for read-only evaluation. The public SD release still uses the FUEL model. [Boot and timing results](JETSON_GPU.md) cover the later paired run. [Open the aggregate results](benchmarks/joint-v8.json) or compare frames locally.
 
 ## What changed
 

@@ -68,3 +68,31 @@ def test_boot_order_keeps_other_entries_and_provides_restore():
                 status.replace("0001*", "0001 "), status.replace("000A", "0002")]:
         with pytest.raises(ValueError):
             fallback.plan(bad, "0001", "0002")
+
+
+def test_kitbot_usb_keeps_release_pins_separate():
+    assert usb.approved_inputs(usb.PI) == (usb.UNPAIRED,)
+    assert usb.approved_inputs("jetson") == (usb.JETSON_V1, usb.FINAL_SHA)
+    pin = "3" * 64
+    assert usb.approved_inputs("jetson", pin) == (pin,)
+    for bad in ["", "5" * 63, "X" * 64, usb.FINAL_SHA, usb.JETSON_V1, usb.UNPAIRED]:
+        with pytest.raises(ValueError):
+            usb.approved_inputs("jetson", bad)
+    with pytest.raises(ValueError):
+        usb.approved_inputs(usb.PI, pin)
+
+
+def test_kitbot_usb_requires_both_services_and_the_right_model():
+    fields = [
+        "model_path: /var/lib/custom-vision/v8-fp16.engine\n"
+        "temporal_robots: true\ngroup_fuel: true\njava_stream: true\n",
+        "User=cv1086\nExecStart=/opt/1086-world/start\n",
+        'Fast link dest: "/etc/systemd/system/world-model.service"',
+        ". /opt/vision/paired-start",
+    ]
+    usb.check_kitbot(*fields)
+    for index in range(len(fields)):
+        broken = fields.copy()
+        broken[index] = ""
+        with pytest.raises(ValueError):
+            usb.check_kitbot(*broken)

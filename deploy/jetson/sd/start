@@ -10,22 +10,55 @@ if [[ ! -e "$config" ]]; then
     cp config/factory.yaml "$config.tmp"
     mv "$config.tmp" "$config"
 fi
-# Build on the destination GPU. Keep the previous engine until compilation succeeds.
-if python3 -c 'import sys,yaml; sys.exit(0 if any(p.get("enabled", True) and p["settings"].get("model_path")=="/var/lib/custom-vision/best.engine" for p in yaml.safe_load(open(sys.argv[1]))["pipelines"]) else 1)' "$config"; then
-    sha256sum -c --quiet engine-inputs.sha256
-    key=$(sha256sum engine-inputs.sha256 /etc/nv_tegra_release /usr/src/tensorrt/bin/trtexec | sha256sum)
-    if [[ ! -s "$state/best.engine" || ! -s "$state/key" || $(cat "$state/key") != "$key" ]] ||
-       ! sha256sum -c --quiet "$state/engine.sha256"; then
-        echo "Building FP16 FUEL engine on this Jetson"
+# Only pre-provision managed engines. An operator-supplied path stays untouched.
+profiles=$(python3 - "$config" <<'PY'
+from pathlib import Path
+import sys, yaml
+known = {"/var/lib/custom-vision/best.engine": "best",
+         "/var/lib/custom-vision/v8-fp16.engine": "v8-fp16"}
+for p in yaml.safe_load(Path(sys.argv[1]).read_text())["pipelines"]:
+    path = p.get("settings", {}).get("model_path")
+    if p.get("enabled", True) and path in known:
+        print(known[path])
+PY
+)
+for profile in $profiles; do
+    case "$profile" in
+        best) model=models/fuel-512/best.onnx; inputs=engine-inputs.sha256 ;;
+        v8-fp16) model=models/bench-v8/v8.onnx; inputs=v8-inputs.sha256 ;;
+        *) exit 1 ;;
+    esac
+    sha256sum -c --quiet "$inputs"
+    dest="$state/$profile"
+    key=$(printf "%s " "${VISION_TRT_BUILDER_LEVEL:-4}"; sha256sum bin/start "$inputs" /etc/nv_tegra_release /usr/src/tensorrt/bin/trtexec | sha256sum)
+    if [[ ! -s "$dest.engine" || ! -s "$dest.key" || $(cat "$dest.key") != "$key" ]] ||
+       ! sha256sum -c --quiet "$dest.sha256"; then
+        echo "Building FP16 $profile engine on this Jetson"
         tmp=$(mktemp -d "$state/build-XXXXXXXX")
         trap 'rm -rf "$tmp"' EXIT
-        bash scripts/build_engine.sh models/fuel-512/best.onnx "$tmp/best.engine"
-        test -s "$tmp/best.engine"
-        mv "$tmp/best.engine" "$state/best.engine"
+        bash scripts/build_engine.sh "$model" "$tmp/$profile.engine"
+        test -s "$tmp/$profile.engine"
+        # Only replace the last working engine after trtexec succeeds.
+        if [[ "$profile" == v8-fp16 ]]; then
+            python3 - "$tmp/$profile.engine" <<'PY'
+from pathlib import Path
+import hashlib, json, sys
+engine = Path(sys.argv[1])
+metadata = json.loads(Path("models/bench-v8/v8.json").read_text())
+metadata.update(engine_sha256=hashlib.sha256(engine.read_bytes()).hexdigest(),model_path=engine.name)
+engine.with_suffix(".json").write_text(json.dumps(metadata))
+PY
+            mv "$tmp/$profile.json" "$dest.json"
+        fi
+        mv "$tmp/$profile.engine" "$dest.engine"
         rmdir "$tmp"
         trap - EXIT
-        sha256sum "$state/best.engine" >"$state/engine.sha256"
-        echo "$key" >"$state/key"
+        if [[ "$profile" == v8-fp16 ]]; then
+            sha256sum "$dest.engine" "$dest.json" >"$dest.sha256"
+        else
+            sha256sum "$dest.engine" >"$dest.sha256"
+        fi
+        echo "$key" >"$dest.key"
     fi
-fi
+done
 exec /usr/bin/python3 -m custom_vision.app --config "$config"
