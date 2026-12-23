@@ -1,0 +1,2 @@
+# DepthAI boot and runtime USB devices. Only grant the local video group access.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03e7", GROUP="video", MODE="0660"

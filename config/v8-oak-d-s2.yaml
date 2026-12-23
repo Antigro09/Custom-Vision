@@ -1,0 +1,39 @@
+# Fixed-focus OAK-D S2 on the Jetson. Camera observations only until the RGB mount is surveyed.
+device_role: jetson_objects
+networktables: {enabled: true, team: 1086, table: /CustomVision/jetson-objects, period_ms: 10, java_stream: true}
+max_frame_age_ms: 100
+dashboard: {enabled: true, host: 127.0.0.1, port: 5801, stream_fps: 10, stream_width: 640, jpeg_quality: 65}
+pipelines:
+  - name: intake_objects
+    type: object
+    enabled: true
+    camera:
+      backend: depthai
+      source: oak-d-s2-ff
+      width: 1280
+      height: 720
+      fps: 30
+      capture_correction_verified: false
+      oak:
+        max_skew_ms: 8
+        min_depth_m: 0.25
+        max_depth_m: 6.0
+        auto_exposure: true
+        exposure_us: 5000
+        iso: 400
+    calibration: null
+    robot_to_camera: null
+    settings:
+      backend: tensorrt
+      task: detect
+      output_format: yolov8_raw
+      model_path: ../models/engine/v8-fp16.engine
+      labels: [fuel, robot]
+      input_size: [512, 512]
+      confidence_threshold: 0.25
+      iou_threshold: 0.45
+      cuda_preprocess: true
+      temporal_robots: true
+      group_fuel: true
+      refine_small_fuel: false
+      check_fuel_shape: false

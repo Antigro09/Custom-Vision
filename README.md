@@ -1,10 +1,14 @@
 # Team 1086 Custom Vision
 
+**[OAK-D S2 fixed focus on the kitbot](docs/OAK-D-S2.md)** · [V8 camera profile](config/v8-oak-d-s2.yaml) · [Check a known distance](deploy/jetson/check-oak-s2.sh)
+
+The private Jetson setup now reads color and aligned depth from the S2. The camera computes stereo depth. V8 detects FUEL and robots on the Jetson. Start with camera-only results and measure the mount and timing before using robot coordinates. The existing public SD releases below predate this update.
+
 **[Jetson SD v2](https://github.com/Antigro09/Custom-Vision/releases/tag/vision-sd-v2)** · [Orange Pi SD v1](https://github.com/Antigro09/Custom-Vision/releases/tag/vision-sd-v1) · [Prepare a card and connect the dashboards](deploy/images/README.md) · [Checksums](deploy/images/SHA256SUMS)
 
 [Clone the six home projects and follow the data flow](docs/HOME.md) · [Run both detectors on the Brio](deploy/jetson/README.md)
 
-The current kitbot splits the work. **Orange Pi 5** runs the [headless AprilTag appliance](deploy/orangepi/README.md), including the local dashboard. **Jetson** runs [stereo FUEL and obstacle perception](deploy/jetson/README.md) with optional TensorRT and CUDA. Start with [capture and training](docs/FUEL.md) and the [passive robot](../FRC-Swerve-Kitbot/README.md).
+The current kitbot splits the work. **Orange Pi 5** runs the [headless AprilTag appliance](deploy/orangepi/README.md), including the local dashboard. **Jetson** runs [stereo FUEL and obstacle perception](docs/OAK-D-S2.md) with optional TensorRT and CUDA. Start with [capture and training](docs/FUEL.md) and the [passive robot](../FRC-Swerve-Kitbot/README.md).
 
 The [shared FUEL and robot detector](docs/JOINT-DETECTOR.md) has a private desktop comparison and a passive Jetson preview. See the [V3, V4 and V5 onboard comparison](docs/BALANCED-DETECTOR.md) for the one-pass model, FUEL accuracy, replay instructions and missed robots. The [V6 close-range comparison](docs/CLOSE-DETECTOR.md) covers low chassis, new 360° views and why V5 remains the first choice for passive testing. The [V7 tracking report](docs/DRIVE-DETECTOR.md) compares all three models on the same onboard footage and shows when the camera loses a robot behind its own intake. These candidates are separate from the released images.
 

@@ -24,6 +24,9 @@ LOG = logging.getLogger('custom_vision')
 
 
 def open_camera(settings):
+    if settings.get("backend") == "depthai":
+        from .oak import OakCapture
+        return OakCapture(settings)
     if "stereo" in settings:
         from .stereo import DualCapture, is_dual, validate_transport
         validate_transport(settings)
@@ -146,6 +149,8 @@ def make_detector(cfg, config):
                             joint_fuel=_joint_fuel(cfg))
     if "stereo" in cfg.get("camera", {}) and cfg.get("pickup", {}).get("mode") != "pixels":
         geometry.configure_stereo(cfg["camera"])
+    if cfg.get("camera", {}).get("backend") == "depthai" and cfg.get("pickup", {}).get("mode") == "metric":
+        geometry.configure_oak(cfg["camera"])
     watch = None
     if cfg.get("pickup", {}).get("mode") == "metric":
         from .pickup import DepthWatch
@@ -324,7 +329,8 @@ class Runtime:
                 # A retained invalidation wins over the original in-flight
                 # observation, even if a later clock reading looks fresh.
                 return
-            if error is None and (now-captured)*1000>max_age:
+            oak_age = (extras or {}).get("oak", {}).get("age_at_read_ms", 0.)
+            if error is None and (now-captured)*1000+oak_age>max_age:
                 error=f'Frame exceeded {max_age:g} ms age limit'
                 detections=[]
                 frame=None
@@ -345,6 +351,11 @@ class Runtime:
                                'capture_correction_uncertainty_ms':cfg.get('camera',{}).get('capture_correction_uncertainty_ms')},
                      'detections':detections,'error':error,'preview_settings':cfg.get('preview',{})}
             if extras: payload.update(extras)
+            if "oak" in payload:
+                # Keep schema 2's host read stamp. Published server capture time
+                # subtracts the measured device-to-read interval exactly once.
+                payload["capture_latency_offset_ms"] = oak_age
+                payload["latency_ms"] += oak_age
             revisions=getattr(self,'revisions',{}).get(cfg['name'])
             payload.update(revisions if revisions is not None else geometry_revisions(cfg,self.config))
             if error is not None:
@@ -355,6 +366,7 @@ class Runtime:
                 payload.pop('cluster_count', None)
                 payload.pop('valid_poses', None)
                 payload.pop('capture_decode', None)
+                payload.pop('oak', None)
                 payload['fps']=0.
                 payload['pose_device']='none'
                 payload['localization']={'valid':False,'field_to_camera':None,'field_to_robot':None,'used_tag_ids':[],
@@ -366,7 +378,7 @@ class Runtime:
                 state['failed']=True
                 frame=None
             else:
-                state.update(last_frame=captured,frame_id=frame_id,failed=False,last_publish=now if processed_at is None else processed_at,
+                state.update(last_frame=captured,source_age_ms=oak_age,frame_id=frame_id,failed=False,last_publish=now if processed_at is None else processed_at,
                              fps=payload.get('fps',0.))
             binding_id = getattr(self, "bindings", {}).get(cfg["name"], 0)
             if _joint_fuel(cfg):
@@ -398,6 +410,13 @@ class Runtime:
         max_age = self.config.get('max_frame_age_ms', 500)
         started=time.monotonic()
         try:
+            age_limit = max_age
+            oak = cfg.get("camera", {}).get("backend") == "depthai"
+            if oak:
+                from .oak import OakFrame
+                if not isinstance(pair, OakFrame) or not pair.matches(captured, frame.shape):
+                    raise ValueError("Missing synchronized OAK depth")
+                max_age -= pair.age_ms
             # A previous pipeline on this camera (or capture delay)
             # may have already consumed the entire freshness budget.
             # Do not enqueue inference that can only be discarded.
@@ -406,7 +425,7 @@ class Runtime:
                 if hasattr(detector,'geometry'): detector.geometry.reset()
                 with self.lock:
                     self.states[cfg['name']].update(last_frame=captured,frame_id=frame_id,failed=True)
-                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
+                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {age_limit:g} ms age limit')
                 return
             # Stereo cameras have exactly one owning pipeline. No backlog, and no
             # previous frame's clearance can be paired with a new detection.
@@ -455,6 +474,9 @@ class Runtime:
                             detections, frame.shape, captured, **({"pair": pair} if pair else {}))
                         detections=enrichment['detections']
                         extras['objects']=enrichment['objects']
+                        if oak:
+                            from .oak_depth import annotate_depth
+                            extras["oak"] = annotate_depth(detections, pair, cfg["camera"]["oak"])
                         if watch is not None and depth_job is None:
                             extras["_depth"] = watch.observe(pair)
                 finally:
@@ -490,7 +512,7 @@ class Runtime:
             if (finished-captured)*1000>max_age:
                 if getattr(detector, "robot_tracks", None) is not None: detector.robot_tracks.reset()
                 if hasattr(detector,'geometry'): detector.geometry.reset()
-                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {max_age:g} ms age limit')
+                self.emit(cfg,frame_id,captured,[],error=f'Frame exceeded {age_limit:g} ms age limit')
             else:
                 self.emit(cfg,frame_id,captured,detections,frame=frame,extras=extras,processed_at=finished)
         except Exception as exc:
@@ -506,6 +528,8 @@ class Runtime:
         count=frame_id=0
         geometry_capture={}
         camera = group[0][0]["camera"]
+        is_oak = camera.get("backend") == "depthai"
+        last_warning, logged_at = None, 0.
         if "stereo" in camera:
             from .stereo import Rectifier, split_pair
             rectifier = (None if group[0][0].get("pickup", {}).get("mode") == "pixels"
@@ -543,7 +567,8 @@ class Runtime:
                         with controller.lock if controller else nullcontext():
                             if verify_stream_exposure(camera):
                                 continue
-                    pair = None
+                    pair = cap.last_pair if is_oak else None
+                    last_warning = None
                     if "stereo" in camera:
                         pair = split_pair(frame, captured, camera)
                         if rectifier is not None:
@@ -567,7 +592,9 @@ class Runtime:
                     count+=1
                 except (RuntimeError,ValueError,TypeError,cv2.error,OSError) as exc:
                     self.had_error=True
-                    LOG.warning('%s',exc)
+                    if not is_oak or last_warning != str(exc) or time.monotonic() - logged_at >= 60.:
+                        LOG.warning('%s',exc)
+                        last_warning, logged_at = str(exc), time.monotonic()
                     for cfg,detector in group:
                         if getattr(detector, "robot_tracks", None) is not None: detector.robot_tracks.reset()
                         if hasattr(detector,'geometry'): detector.geometry.reset()
@@ -597,7 +624,11 @@ class Runtime:
                     for cfg in self.config['pipelines']:
                         if cfg['name'] not in self.states: continue
                         state=self.states[cfg['name']]
-                        if (time.monotonic()-state['last_frame'])*1000>max_age:
+                        # The OAK retry loop already invalidates every second. Keep
+                        # its actionable USB error instead of repeating a timeout.
+                        if state['failed'] and cfg["camera"].get("backend") == "depthai":
+                            continue
+                        if (time.monotonic()-state['last_frame'])*1000+state.get("source_age_ms",0.)>max_age:
                             self.emit(cfg,state['frame_id'],state['last_frame'],[],error=f'No fresh frame within {max_age:g} ms')
         finally:
             self.stop.set()

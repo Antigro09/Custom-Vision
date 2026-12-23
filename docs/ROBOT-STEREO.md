@@ -1,6 +1,6 @@
 # 1086 • How I'd train robot detection
 
-I'd run [one shared detector](JOINT-DETECTOR.md) on the rectified left image and keep the FUEL-only model as the control while we qualify it. Stereo answers how far away the visible surface is. Tracking answers how fast it moves. That gives us three separate tests when something goes wrong. We can start labeling ordinary color video today.
+I'd run [one shared detector](JOINT-DETECTOR.md) on the undistorted color image from the [OAK-D S2 fixed focus](OAK-D-S2.md) and keep the FUEL-only model as the control while we qualify it. Stereo answers how far away the visible surface is. Tracking answers how fast it moves. That gives us three separate tests when something goes wrong. We can start labeling ordinary color video today.
 
 See [the public robot detector pilot](ROBOT-PILOT.md) for the first Mac training run, data sources, scoring commands and limits.
 
@@ -12,6 +12,8 @@ See [the public robot detector pilot](ROBOT-PILOT.md) for the first Mac training
 4. Record at native resolution at the actual mounted pitch. Get near, medium and far views, around 1, 2, 3, 4 and 6 m if space permits. Keep 30 FPS or the validated camera rate. Use the original timestamped sequence for motion. The sparse frames feed the detector.
 
 ## Files and labels
+
+For the S2, label the 1280 × 720 RGB stream. Save registered 16-bit depth in millimeters separately with the RGB and depth timestamps, sequence, camera projection ID and mount ID. Use a matching stem for the image and its labels. For example, keep `rgb/000742.png`, `depth/000742.png` and `labels/000742.txt`. Keep depth lossless. Group a cluster only after detection. A FUEL annotation still describes one visible ball. The left/right file layout below is for earlier raw stereo datasets.
 
 Keep the following private under data/left-joint-v1. Each stem identifies session, clip and pair. This example has one FUEL ball and one visible robot. Put a tight box around the visible chassis, mechanisms and bumpers. Clip at the image edge. Label each distinguishable robot separately. Avoid guesses behind occluders. Quarantine ambiguous frames for review. For verified negatives save an empty label file. Label each visible FUEL ball individually. Group only for the preview. If either class is missing annotations, keep the frame out of this fully labeled dataset. The earlier robot-only pilot used class 0 for robot. Remap it to 1 before combining sources.
 
@@ -60,6 +62,10 @@ Start with the best validation checkpoint in data/training/joint-left-v1/weights
 This command trains RGB appearance only. Use the regular trainer here only when every visible instance of both classes is annotated. For partially labeled archives use [the masked training recipe](JOINT-DETECTOR.md). The joint model uses 0 for FUEL and 1 for robot.
 
 ## Stereo and measured truth
+
+For the S2 use the [device check](OAK-D-S2.md#measure-before-using-robot-coordinates) and export the effective RGB projection. Skip the raw UVC calibration steps below.
+
+### Earlier dual USB cameras
 
 First check whether the USB camera supplies two hardware-synchronized streams or one left-first packed stream. Confirm the clock, eye order and actual UVC modes. The example below assumes separate synchronized MJPEG devices, 1280 × 800 per eye at 30 FPS and a board with 9 × 6 inner corners and measured 25 mm squares. Substitute the actual values. For packed capture omit --right and use the total frame width. Use [the calibration procedure](FUEL.md) with the board at different distances, tilts and edges. Recalibrate whenever resolution, crop, focus or mount changes affect the geometry.
 

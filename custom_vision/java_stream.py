@@ -77,13 +77,17 @@ def _object(out, d, target, selected):
     x0, y0, x1, y1 = d["bbox_xyxy"]
     angles = d.get("yaw_deg") is not None and d.get("pitch_deg") is not None
     stereo = target and target.get("method") == "rectified_stereo_depth"
+    aligned = target and target.get("method") == "oak_aligned_depth"
+    if aligned and "disparity_px" in target:
+        raise ValueError("OAK depth has no host disparity field")
     count = d.get("ball_count", 1)
     if type(count) is not int or not 1 <= count <= 0x7fffffff:
         raise ValueError("invalid camera_v1 member count")
     if count > 1 and (target or d.get("label") != "fuel"):
         raise ValueError("FUEL image groups cannot carry a metric track")
     flags = (int(angles) | (2 if target else 0) | (4 if stereo else 0)
-             | (8 if target and selected == target["track_id"] else 0) | (16 if count > 1 else 0))
+             | (8 if target and selected == target["track_id"] else 0) | (16 if count > 1 else 0)
+             | (32 if aligned else 0))
     out.extend(OBJECT.pack(d.get("class_id", -1), x0, y0, x1, y1, d["confidence"],
                            -d["yaw_deg"] if angles else 0., d["pitch_deg"] if angles else 0.,
                            float(d.get("area_px", (x1-x0)*(y1-y0))), flags))

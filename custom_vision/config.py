@@ -66,8 +66,11 @@ def validate_config(data, directory):
         source=camera['source']
         if isinstance(source,bool) or not isinstance(source,(str,int)) or (isinstance(source,int) and source<0) or (isinstance(source,str) and not source):
             raise ValueError('camera.source must be a nonnegative device index or nonempty path')
-        if camera.get('backend','auto') not in ('auto','v4l2','gstreamer'):
-            raise ValueError('camera.backend must be auto, v4l2 or gstreamer')
+        if camera.get('backend','auto') not in ('auto','v4l2','gstreamer','depthai'):
+            raise ValueError('camera.backend must be auto, v4l2, gstreamer or depthai')
+        oak = camera.get("backend") == "depthai"
+        if not oak and ("oak" in camera or source == "oak-d-s2-ff"):
+            raise ValueError("OAK settings require the depthai backend")
         if "v4l2_buffers" in camera:
             finite(camera["v4l2_buffers"], "camera.v4l2_buffers", 1, 2, integer=True)
             if (camera.get("backend", "auto") not in ("auto", "v4l2")
@@ -94,7 +97,7 @@ def validate_config(data, directory):
             if not isinstance(key,str) or not key.replace('_','').isalnum():
                 raise ValueError('Invalid UVC control name')
             finite(value,'camera control',-2**31,2**31-1,integer=True)
-        if isinstance(source,str) and camera.get('backend')!='gstreamer' and not source.startswith(('/','rtsp://','http://','https://')):
+        if isinstance(source,str) and camera.get('backend') not in ('gstreamer','depthai') and not source.startswith(('/','rtsp://','http://','https://')):
             camera['source']=str(directory / source)
         pipeline['calibration_data']=None
         if pipeline.get('calibration'):
@@ -112,17 +115,20 @@ def validate_config(data, directory):
             validate_joint_settings(settings, pipeline.get("pickup"))
         if boolean(pickup.get("visual_odometry", False), "pickup.visual_odometry") and pickup.get("mode") != "metric":
             raise ValueError("visual odometry requires calibrated metric stereo")
+        if oak:
+            from .oak import validate_oak
+            validate_oak(pipeline, role)
         if "pickup" in pipeline:
-            if (role != "jetson_objects" or "stereo" not in camera
+            if (role != "jetson_objects" or (not oak and "stereo" not in camera)
                     or pickup.get("mode") not in ("pixels", "metric")
                     or not isinstance(pickup.get("label"), str) or not pickup["label"].strip()):
                 raise ValueError("pickup requires a Jetson stereo camera, mode and class label")
             if pickup["mode"] == "metric":
-                if pickup.get("depth_backend","sgbm") not in ("sgbm","vpi_cuda"):
+                if not oak and pickup.get("depth_backend","sgbm") not in ("sgbm","vpi_cuda"):
                     raise ValueError("pickup.depth_backend must be sgbm or vpi_cuda")
                 boolean(pickup.get("overlap_depth", True),"pickup.overlap_depth")
                 if not pipeline.get("robot_to_camera"):
-                    raise ValueError("stereo needs a measured left camera mount")
+                    raise ValueError("OAK needs a measured RGB camera mount" if oak else "stereo needs a measured left camera mount")
                 for key, lo, hi in (("obstacle_height_m", .08, .5), ("minimum_coverage", .15, 1.),
                                     ("stop_x_m", .7, 3.), ("half_width_m", .42, 1.5)):
                     finite(pickup.get(key), key, lo, hi)
@@ -210,10 +216,11 @@ def validate_config(data, directory):
         sources = [camera["source"]]
         if "right_source" in camera.get("stereo", {}):
             sources.append(camera["stereo"]["right_source"])
+        exclusive = "stereo" in camera or camera.get("backend") == "depthai"
         for key in map(canonical, sources):
-            if key in owners and (owners[key] or "stereo" in camera):
+            if key in owners and (owners[key] or exclusive):
                 raise ValueError("a stereo camera must have a single pipeline owner")
-            owners[key] = "stereo" in camera
+            owners[key] = exclusive
     if not any(p['enabled'] for p in pipelines):
         raise ValueError('At least one pipeline must be enabled')
     nt=mapping(config.setdefault('networktables',{}),'networktables')

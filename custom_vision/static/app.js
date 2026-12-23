@@ -49,6 +49,24 @@ function deviceForSource(source) {
 }
 function populateModes(device, camera) {
   const select = $('capture-mode'); select.replaceChildren();
+  const oak = camera.backend === 'depthai';
+  for (const id of ['camera-source', 'camera-backend', 'device-select', 'capture-mode']) $(id).disabled = oak;
+  $('oak-controls').hidden = !oak;
+  $('uvc-controls').hidden = oak;
+  if (oak) {
+    state.modes = [];
+    option(select, '1280 × 720 · 30 FPS · RGB + depth', '0', true);
+    $('mode-note').textContent = 'OAK-D S2 fixed focus · USB 3. Camera Z is the depth to the visible surface. Robot coordinates require a measured mount.';
+    $('oak-auto').checked = camera.oak.auto_exposure !== false;
+    value('oak-exposure', (camera.oak.exposure_us ?? 5000) / 1000);
+    value('oak-iso', camera.oak.iso ?? 400);
+    $('oak-auto').onchange = () => {
+      $('oak-exposure').disabled = $('oak-iso').disabled = $('oak-auto').checked;
+    };
+    $('oak-auto').onchange();
+    return;
+  }
+  $('oak-exposure').disabled = $('oak-iso').disabled = true;
   state.modes = [...(device?.modes || [])];
   let index = state.modes.findIndex(m => m.width === camera.width && m.height === camera.height && Math.abs(m.fps - camera.fps) < .01 && m.fourcc === camera.fourcc);
   if (index < 0) {
@@ -89,7 +107,7 @@ function exposureEndpoint() {
   const cam = selectedPipeline()?.camera, live = state.status[state.selected];
   if (!cam || !state.writable || cam.stereo || cam.capture_correction_verified ||
       !live?.connected || live.input_kind !== 'camera' || !live.boot_id ||
-      String(cam.source) !== $('camera-source').value || cam.backend === 'gstreamer') return '';
+      String(cam.source) !== $('camera-source').value || ['gstreamer', 'depthai'].includes(cam.backend)) return '';
   const controls = deviceForSource(cam.source)?.controls || [];
   if (!controls.some(c => ['exposure_time_absolute','exposure_absolute'].includes(c.name))) return '';
   return '/api/exposure/' + encodeURIComponent(state.selected);
@@ -205,7 +223,7 @@ $('exposure-ms').onchange = event => {
 $('exposure-ms').onkeydown = event => { if (event.key === 'Enter') event.target.blur(); };
 
 function updateMountInputs() {
-  for (const id of ['mount-x','mount-y','mount-z','mount-roll','mount-pitch','mount-yaw']) $(id).disabled = !$('mount-measured').checked;
+  for (const id of ['mount-x','mount-y','mount-z','mount-roll','mount-pitch','mount-yaw']) $(id).disabled = $('mount-measured').disabled || !$('mount-measured').checked;
 }
 $('mount-measured').onchange = updateMountInputs;
 function updateDetectorDevice() {
@@ -245,10 +263,21 @@ function populatePipeline() {
   $('pipeline-title').textContent = pipeline.name;
   $('pipeline-description').textContent = isObject ? 'Object detection and calibrated robot-relative targets' : 'AprilTag aiming and calibrated robot localization';
   $('apriltag-panel').hidden = isObject; $('object-panel').hidden = !isObject;
-  $('field-settings').hidden = isObject; $('object-geometry').hidden = !isObject;
-  $('mount-title').textContent = isObject ? 'Robot & target plane' : 'Robot & field';
+  const isOak = camera.backend === 'depthai';
+  $('field-settings').hidden = isObject;
+  $('object-geometry').hidden = !isObject || isOak;
+  $('standard-mount').hidden = isOak;
+  $('mount-measured').disabled = $('calibration-upload').disabled = isOak;
+  $('oak-mount-note').hidden = !isOak;
+  $('oak-mount-note').textContent = pipeline.pickup?.mode === 'metric'
+    ? 'The profile uses the measured RGB mount and device-specific projection. Recheck both after moving or replacing the camera.'
+    : 'Camera view only. Check the optical depth against a known distance and measure the RGB mount before configuring robot coordinates.';
+  $('mount-title').textContent = isOak ? 'OAK depth' : isObject ? 'Robot & target plane' : 'Robot & field';
+  $('latency-note').textContent = isOak
+    ? 'Latency includes the age of the older RGB or depth frame at read. Preview and robot communication are excluded.'
+    : 'Lower latency is faster. Timing starts after decode and excludes exposure, USB transfer, preview and robot communication.';
   $('preview-image').alt = isObject ? 'Camera preview with object boxes and selected targets' : 'Camera preview with AprilTag overlays';
-  for (const id of ['object-backend','object-target-height','object-anchor','object-max-range','object-max-std','object-intake-x','object-intake-y','object-standoff']) $(id).disabled = !isObject;
+  for (const id of ['object-backend','object-target-height','object-anchor','object-max-range','object-max-std','object-intake-x','object-intake-y','object-standoff']) $(id).disabled = !isObject || (isOak && id !== 'object-backend');
   $('pipeline-enabled').checked = pipeline.enabled !== false;
   value('camera-source', camera.source); value('camera-backend', camera.backend || 'auto');
   const device = deviceForSource(camera.source);
@@ -318,7 +347,12 @@ function collectSettings() {
   if (!p) throw new Error('No pipeline selected');
   p.enabled = $('pipeline-enabled').checked;
   const source = $('camera-source').value.trim();
-  p.camera = {...p.camera, ...state.modes[Number($('capture-mode').value)], source: /^\d+$/.test(source) ? Number(source) : source, backend: $('camera-backend').value};
+  if (p.camera?.backend === 'depthai') {
+    Object.assign(p.camera.oak, {auto_exposure: $('oak-auto').checked,
+      exposure_us: Math.round(n('oak-exposure') * 1000), iso: n('oak-iso')});
+  } else {
+    p.camera = {...p.camera, ...state.modes[Number($('capture-mode').value)], source: /^\d+$/.test(source) ? Number(source) : source, backend: $('camera-backend').value};
+  }
   delete p.camera.configured;
   if (p.camera.fourcc !== 'MJPG' || p.camera.backend !== 'v4l2') {
     delete p.camera.native_mjpeg;
@@ -370,7 +404,7 @@ function collectSettings() {
       labels: $('object-labels').value.split(/[,\n]/).map(label => label.trim()).filter(Boolean),
       input_size: [n('object-width'), n('object-height')], confidence_threshold: n('object-confidence'), iou_threshold: n('object-iou')
     });
-    p.geometry = {...p.geometry, target_height_m: $('object-target-height').value.trim() === '' ? null : n('object-target-height'),
+    if (p.camera.backend !== 'depthai') p.geometry = {...p.geometry, target_height_m: $('object-target-height').value.trim() === '' ? null : n('object-target-height'),
       anchor: $('object-anchor').value, max_range_m: n('object-max-range'), max_position_std_m: n('object-max-std'),
       intake_offset_m: [n('object-intake-x'), n('object-intake-y')], approach_standoff_m: n('object-standoff')};
   }
@@ -380,7 +414,7 @@ function collectSettings() {
     if (!Array.isArray(targets)) throw new Error('POI targets must be a JSON array');
     p.poi = {...p.poi, enabled: $('poi-enabled').checked, calibration_verified: $('poi-verified').checked, targets};
   }
-  p.robot_to_camera = $('mount-measured').checked ? {translation_m: ['mount-x','mount-y','mount-z'].map(n), rotation_rpy_deg: ['mount-roll','mount-pitch','mount-yaw'].map(n)} : null;
+  if (p.camera.backend !== 'depthai') p.robot_to_camera = $('mount-measured').checked ? {translation_m: ['mount-x','mount-y','mount-z'].map(n), rotation_rpy_deg: ['mount-roll','mount-pitch','mount-yaw'].map(n)} : null;
   p.preview = {...p.preview, rotation_deg: n('preview-rotation'), stream_fps: n('preview-fps'), stream_width: n('preview-width'), jpeg_quality: n('preview-quality')};
   if (p.type === 'apriltag') p.preview.box_depth_ratio = n('box-depth');
   return config;
@@ -545,6 +579,10 @@ function updateStatus() {
       stageTimings += ` · localization / POI ${ms(status.localization_ms)} ms${fieldPoseDevice ? ` (field solve ${fieldPoseDevice})` : ''}`;
     }
     stageTimings += ` · queue ${ms(status.queue_ms)} ms`;
+  }
+  if (connected && status?.oak) {
+    const oak = status.oak;
+    stageTimings += ` · OAK Z on ${oak.measured} detections · ${Math.round(oak.valid_fraction*100)}% depth coverage · RGB/depth skew ${ms(oak.skew_ms)} ms · age at read ${ms(oak.age_at_read_ms)} ms`;
   }
   const decode = status?.capture_decode;
   if (connected && decode?.decoder === 'libjpeg-turbo') {

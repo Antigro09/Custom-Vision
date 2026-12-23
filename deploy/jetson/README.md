@@ -1,5 +1,9 @@
 # 1086 • Jetson object station
 
+For the robot use the [fixed-focus OAK-D S2 guide](../../docs/OAK-D-S2.md). The installed V8 service waits for the S2 over USB 3. It uses the camera's aligned depth with no Jetson disparity step. The optional activation script changes that service only when explicitly invoked. The webcam tools below remain available for bench checks.
+
+## Original evaluation bundle
+
 This private evaluation bundle targets a Jetson running JetPack with CUDA and TensorRT 10. It leaves the existing NVIDIA installation, active workspace, PhotonVision and all system services alone. It contains a static ONNX export, browser, 9 public validation images and labels for FP16 comparisons, stereo tools and example profiles. No robot motion is possible through the bundle's test commands. Run on the test bench first.
 
 ## One Brio 101 for AprilTags and FUEL

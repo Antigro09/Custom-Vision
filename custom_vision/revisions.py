@@ -49,6 +49,9 @@ def geometry_revisions(pipeline, config):
         normalized = validate_calibration(calibration)
         calibration = {key: normalized[key] for key in
                        ("width", "height", "distortion_model", "camera_matrix", "dist_coeffs")}
+        if pipeline.get("camera", {}).get("backend") == "depthai":
+            calibration["depth_source"] = normalized["source"]
+            calibration["device_sha256"] = normalized["device_sha256"]
         if "stereo" in pipeline.get("camera", {}):
             from .stereo import validate_stereo
             camera = pipeline["camera"]

@@ -1,15 +1,17 @@
 # 1086 home robot setup
 
-Use the same `codex/home-vision` branch in the six companion repositories. Clone them into one parent directory with their original names.
+Use the `main` branch in the six companion repositories. Clone them into one parent directory with their original names.
 
 ```bash
 for project in Custom-Vision Custom-Vision-Java FRC-World-State 1086-On-The-Fly-A-Star FRC-Swerve-Kitbot FRC-World-Model
 do
-    git clone --branch codex/home-vision "https://github.com/Antigro09/$project.git"
+    git clone --branch main "https://github.com/Antigro09/$project.git"
 done
 ```
 
 Keep full Git history. The kitbot builds from reviewed revisions in the planner and World-State checkouts. No team Rebuilt checkout is needed for this workflow.
+
+For the actual robot, start with the [OAK-D S2 fixed-focus check](OAK-D-S2.md). The S2 computes registered depth. V8 uses its RGB output. The Orange Pi 5 remains the tag processor.
 
 For the two-webcam bench, start **Custom Vision • Two cameras** on the Jetson.
 See the [setup guide](../deploy/jetson/README.md#two-independent-usb-cameras)
@@ -26,7 +28,10 @@ flowchart TD
     A --> D[Local dashboard]
     Y --> D
     OP[Orange Pi cameras] --> T[Calibrated tag estimates]
-    JT[Jetson stereo] --> F[Robot-relative targets and clearance]
+    O[OAK-D S2 aligned RGB and depth] --> JT[Jetson V8]
+    JT --> D
+    JT --> G[Measured mount and timing]
+    G --> F[Robot-relative targets and clearance]
     T --> J[CustomVision Java readers]
     F --> J
     J --> K[Kitbot observations and logs]
@@ -41,11 +46,11 @@ The single Brio demo ends at the dashboard. It shares each 720p frame between CP
 | Checkout | Start here |
 | --- | --- |
 | [Custom-Vision](../README.md) | [Jetson bench and stereo](../deploy/jetson/README.md), [Orange Pi](../deploy/orangepi/README.md), [FUEL data](FUEL.md) |
-| [Custom-Vision-Java](https://github.com/Antigro09/Custom-Vision-Java/tree/codex/home-vision) | [Java camera API](https://github.com/Antigro09/Custom-Vision-Java/blob/codex/home-vision/docs/SEASON.md) and the offline WPILib dependency in `season/` |
-| [FRC-World-State](https://github.com/Antigro09/FRC-World-State/tree/codex/home-vision) | Java tracking, selection, acceptance tests and adapters |
-| [1086-On-The-Fly-A-Star](https://github.com/Antigro09/1086-On-The-Fly-A-Star/tree/codex/home-vision) | [A* Studio](https://github.com/Antigro09/1086-On-The-Fly-A-Star/blob/codex/home-vision/docs/Studio.md), constraints and replay |
-| [FRC-Swerve-Kitbot](https://github.com/Antigro09/FRC-Swerve-Kitbot/tree/codex/home-vision) | [Commissioning](https://github.com/Antigro09/FRC-Swerve-Kitbot/blob/codex/home-vision/docs/COMMISSIONING.md) and the roboRIO 2 project |
-| [FRC-World-Model](https://github.com/Antigro09/FRC-World-Model/tree/codex/home-vision) | [Training sessions, formats and splits](https://github.com/Antigro09/FRC-World-Model/blob/codex/home-vision/docs/KITBOT.md) |
+| [Custom-Vision-Java](https://github.com/Antigro09/Custom-Vision-Java/tree/main) | [Java camera API](https://github.com/Antigro09/Custom-Vision-Java/blob/main/docs/SEASON.md) and the offline WPILib dependency in `season/` |
+| [FRC-World-State](https://github.com/Antigro09/FRC-World-State/tree/main) | Java tracking, selection, acceptance tests and adapters |
+| [1086-On-The-Fly-A-Star](https://github.com/Antigro09/1086-On-The-Fly-A-Star/tree/main) | [A* Studio](https://github.com/Antigro09/1086-On-The-Fly-A-Star/blob/main/docs/Studio.md), constraints and replay |
+| [FRC-Swerve-Kitbot](https://github.com/Antigro09/FRC-Swerve-Kitbot/tree/main) | [Commissioning](https://github.com/Antigro09/FRC-Swerve-Kitbot/blob/main/docs/COMMISSIONING.md) and the roboRIO 2 project |
+| [FRC-World-Model](https://github.com/Antigro09/FRC-World-Model/tree/main) | [Training sessions, formats and splits](https://github.com/Antigro09/FRC-World-Model/blob/main/docs/KITBOT.md) |
 
 ## Try AprilTags with a laptop
 
@@ -58,7 +63,7 @@ Use Java 17 with a populated 2026 WPILib and Gradle cache. Run these in the pare
 ```bash
 (cd FRC-World-State && ./scripts/test.sh && ./scripts/test-vision-adapter.sh ../Custom-Vision-Java ../Custom-Vision)
 (cd Custom-Vision-Java && ./gradlew --offline -p season check build)
-(cd FRC-Swerve-Kitbot && ./scripts/stage-shadow.sh && ./gradlew --offline test jar)
+(cd FRC-Swerve-Kitbot && ./scripts/stage-vision.sh && ./scripts/stage-shadow.sh && ./gradlew --offline test jar)
 (cd 1086-On-The-Fly-A-Star && ./gradlew --offline -PkitbotStudio=../FRC-Swerve-Kitbot build studioJar)
 ```
 

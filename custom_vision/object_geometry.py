@@ -134,6 +134,10 @@ class ObjectGeometry:
         settings = validate_stereo(camera["stereo"], self.calibration, camera, self.settings)
         self.stereo = StereoRanger(settings, self._matrix)
 
+    def configure_oak(self, camera):
+        from .oak_depth import OakRanger
+        self.stereo = OakRanger(camera["oak"])
+
     def reset(self):
         """Forget target association on disconnect/restart; never reuse old IDs."""
         with self._lock:
@@ -276,9 +280,12 @@ class ObjectGeometry:
                           + np.outer(j_pitch, j_pitch)*self.settings["pitch_std_deg"]**2
                           + np.eye(2)*self.settings["mount_xy_std_m"]**2)
             target, reason = self._target(point, distance, anchor, covariance,
-                                          "rectified_stereo_depth", "first_order_stereo_pixel_depth_pitch_mount")
+                                          getattr(self.stereo, "method", "rectified_stereo_depth"),
+                                          "first_order_stereo_pixel_depth_pitch_mount")
             if target is not None:
-                target.update(optical_depth_m=z, depth_std_m=sigma_z, disparity_px=disparity)
+                target.update(optical_depth_m=z, depth_std_m=sigma_z)
+                if disparity is not None:
+                    target["disparity_px"] = disparity
             yield target, reason
 
     def _target(self, point, xy_range, anchor, covariance, method, model):
@@ -395,8 +402,7 @@ class ObjectGeometry:
         with self._lock:
             result = [dict(d) for d in detections]
             problem = self._prerequisite(image_shape)
-            if self.stereo is not None and (pair is None or pair.captured_s != capture_s
-                    or pair.left.shape != tuple(image_shape) or pair.right.shape != pair.left.shape):
+            if self.stereo is not None and not self.stereo.matches(pair, capture_s, image_shape):
                 problem = "missing_or_mismatched_stereo_pair"
             if self._last_capture_s is not None and capture_s <= self._last_capture_s:
                 problem = "non_monotonic_capture_timestamp"

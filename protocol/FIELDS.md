@@ -144,7 +144,19 @@ target. Nonnull `objects.selected_track_id` must resolve in that same list. IDs
 must be unique within it. The wire never duplicates the full `selected_target`;
 the dashboard retains its expanded full-precision copy.
 
-Object geometry is an approximate calibrated ray intersection with the configured
+For the [fixed-focus OAK-D S2](../docs/OAK-D-S2.md), `oak` reports pair sequence,
+RGB/depth skew, age at read and sampled in-range depth coverage. A detection may
+have `oak_depth.surface_xyz_m` in the RGB optical frame (right, down, forward).
+This visible surface is diagnostic. Never read it as a robot or field position.
+A commissioned `oak_aligned_depth` target must have `anchor=bbox_center`,
+positive `optical_depth_m` and `depth_std_m`, and no `disparity_px`. The older
+`rectified_stereo_depth` method still requires positive disparity. Both use
+`first_order_stereo_pixel_depth_pitch_mount` covariance. Host read time remains
+the timestamp event. For the OAK, `capture_latency_offset_ms` comes from the
+older member of this pair and is included once in `latency_ms`. Clock verification
+is a separate physical test.
+
+The single-camera plane method estimates an intersection with the configured
 signed target-height plane. It preserves `anchor`, `anchor_px`, `target_height_m`,
 `method`, `approximate:true`, configured first-order covariance in square meters,
 range uncertainty in meters and bearing uncertainty in degrees. A bounding box is

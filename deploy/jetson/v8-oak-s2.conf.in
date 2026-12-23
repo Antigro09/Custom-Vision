@@ -1,0 +1,9 @@
+[Unit]
+Description=1086 Custom Vision V8 (OAK-D S2 fixed focus)
+RequiresMountsFor=/home/@USER@/Documents/Custom-Vision-v8-oak-s2
+
+[Service]
+WorkingDirectory=/home/@USER@/Documents/Custom-Vision-v8-oak-s2
+Environment=PYTHONPATH=/opt/1086-world/vendor:/home/@USER@/Documents/Custom-Vision-v8-oak-s2/vendor-oak
+ExecStart=
+ExecStart=/opt/vision/bin/start /home/@USER@/Documents/Custom-Vision/.venv/bin/python -m custom_vision.app --config config/v8-oak-d-s2.yaml

@@ -133,7 +133,7 @@ def _draw_objects(result, detections, objects, scale, preview):
     plain = []
     if preview and not targets:
         plain = [d for d in detections if d.get("label") == "fuel"
-                 and d.get("ball_count", 1) == 1 and not d.get("segmentation")
+                 and d.get("ball_count", 1) == 1 and not d.get("segmentation") and not d.get("oak_depth")
                  and not (d.get("robot_relative") or {}).get("valid")
                  and (d.get("robot_relative") or {}).get("track_id") is None]
     if plain:
@@ -181,6 +181,8 @@ def _draw_objects(result, detections, objects, scale, preview):
             distance = target.get("range_xy_m")
             if objects.get("valid") is True and target.get("valid") is True and isinstance(distance, (int, float)) and np.isfinite(distance):
                 label += f" {distance:.2f}m"
+            elif (depth := detection.get("oak_depth", {}).get("optical_depth_m")) is not None:
+                label += f" Z {depth:.2f}m"
             if selected:
                 label += " selected"
             x = max(0, min(result.shape[1] - 1, int(box_pixels[0])))

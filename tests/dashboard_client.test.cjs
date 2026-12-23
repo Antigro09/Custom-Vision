@@ -405,3 +405,31 @@ test('distant pile recheck survives saves only on grouped pixel FUEL models', ()
   h.run("$('object-labels').value='fuel';$('object-refine-fuel').checked=false;");
   assert.equal(settings().refine_small_fuel,undefined);
 });
+
+test('OAK exposure edits preserve the fixed USB 3 profile and never open UVC controls', () => {
+  const h = harness();
+  h.run(`state.config.pipelines = [{name:'objects', type:'object', camera:{backend:'depthai', source:'oak-d-s2-ff',
+    width:1280, height:720, fps:30, oak:{auto_exposure:true, max_skew_ms:8, iso:400, exposure_us:5000}},
+    robot_to_camera:null, settings:{backend:'tensorrt', labels:['fuel','robot'], input_size:[512,512], group_fuel:true, cuda_preprocess:true}}];
+    state.selected='objects'; populatePipeline();`);
+  assert.equal(h.elements.get('device-select').disabled, true);
+  assert.equal(h.elements.get('oak-exposure').disabled, true);
+  assert.equal(h.elements.get('calibration-upload').disabled, true);
+  assert.equal(h.elements.get('standard-mount').hidden, true);
+  assert.equal(h.elements.get('object-geometry').hidden, true);
+  assert.match(h.elements.get('latency-note').textContent, /older RGB or depth/);
+  assert.equal(h.elements.get('uvc-controls').hidden, true);
+  assert.equal(h.run('exposureEndpoint()'), '');
+  h.run(`$('oak-auto').checked=false; $('oak-auto').onchange(); $('oak-exposure').value='7.345'; $('oak-iso').value='800';`);
+  const p = h.run('collectSettings().pipelines[0]');
+  assert.equal(p.camera.source, 'oak-d-s2-ff');
+  assert.equal(p.camera.backend, 'depthai');
+  assert.equal(p.camera.oak.exposure_us, 7345);
+  assert.equal(p.camera.oak.iso, 800);
+  assert.equal(p.camera.oak.auto_exposure, false);
+  assert.equal(p.camera.oak.max_skew_ms, 8);
+  assert.equal(p.geometry, undefined);
+  assert.equal(p.camera.fourcc, undefined);
+  assert.equal(p.settings.cuda_preprocess, true);
+  assert.equal(p.robot_to_camera, null);
+});

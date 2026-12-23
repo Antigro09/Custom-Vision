@@ -39,7 +39,7 @@ def compact_frame(payload, pickup):
                 obstacles.extend((x, y, radius))
             for target in (payload.get("objects") or {}).get("targets", []):
                 if not (target.get("label") == label and target.get("valid") and target.get("observed")
-                        and not target.get("predicted") and target.get("method") == "rectified_stereo_depth"):
+                        and not target.get("predicted") and target.get("method") in ("rectified_stereo_depth", "oak_aligned_depth")):
                     continue
                 targets.extend((target["track_id"], *target["translation_m"],
                                 target["uncertainty"]["max_position_std_m"],
@@ -105,21 +105,38 @@ class DepthWatch:
         self.coverage = cfg["pickup"]["minimum_coverage"]
         self.stop_x = cfg["pickup"]["stop_x_m"]
         self.half_width = cfg["pickup"]["half_width_m"]
-        self.min_depth = cfg["camera"]["stereo"]["min_depth_m"]
-        self.max_depth = cfg["camera"]["stereo"]["max_depth_m"]
+        self.backend = cfg["pickup"].get("depth_backend", "sgbm")
+        self.overlap = cfg["pickup"].get("overlap_depth", True)
+        oak = self.backend == "depthai"
+        settings = cfg["camera"]["oak" if oak else "stereo"]
+        self.min_depth = settings["min_depth_m"]
+        self.max_depth = settings["max_depth_m"]
         w, h = calibration["width"], calibration["height"]
-        scale = min(1., 416/w)
+        scale = .25 if oak else min(1., 416/w)
         width, height = round(w*scale), round(h*scale)
         self.size = (width, height)
         self._scale = (w / width, h / height)
         self.candidates = []
         k = np.asarray(calibration["camera_matrix"])
+        if not oak:
+            self._init_matcher(cfg, k, width, height, w)
+        else:
+            self._depth_mm = np.empty((height, width), np.uint16)
+        v, u = np.indices((height, width), dtype=np.float32)
+        self.rays = np.stack((((u+.5)*w/width-.5-k[0, 2])/k[0, 0],
+                              ((v+.5)*h/height-.5-k[1, 2])/k[1, 1],
+                              np.ones_like(u)), axis=2).astype(np.float32) @ self.rotation.T.astype(np.float32)
+        self.kernel = np.ones((3,3), np.uint8)
+        self.motion = self.last_motion = None
+        if cfg["pickup"].get("visual_odometry", False):
+            from .visual_odometry import StereoMotion
+            self.motion = StereoMotion(cfg, self.size, self.rotation, self.origin)
+
+    def _init_matcher(self, cfg, k, width, height, w):
         self.fb = float(k[0, 0] * width/w * cfg["camera"]["stereo"]["baseline_m"])
         disparities = 16*math.ceil((self.fb/self.min_depth+1)/16)
         if disparities >= width*.4 or min(width, height) < 80:
             raise ValueError("depth search window too wide for this camera mode")
-        self.backend = cfg["pickup"].get("depth_backend","sgbm")
-        self.overlap = cfg["pickup"].get("overlap_depth",True)
         if self.backend == "sgbm":
             self.matcher = cv2.StereoSGBM_create(
                 minDisparity=0, numDisparities=disparities, blockSize=5, P1=200, P2=800,
@@ -131,18 +148,18 @@ class DepthWatch:
             raise ValueError("pickup.depth_backend must be sgbm or vpi_cuda")
         self._mono = [np.empty(self.size[::-1],np.uint8) for _ in range(2)]
         self._small = np.empty((*self.size[::-1],3),np.uint8)
-        v, u = np.indices((height, width), dtype=np.float32)
-        self.rays = np.stack((((u+.5)*w/width-.5-k[0, 2])/k[0, 0],
-                              ((v+.5)*h/height-.5-k[1, 2])/k[1, 1],
-                              np.ones_like(u)), axis=2).astype(np.float32) @ self.rotation.T.astype(np.float32)
-        self.kernel = np.ones((3,3), np.uint8)
-        self.motion = self.last_motion = None
-        if cfg["pickup"].get("visual_odometry", False):
-            from .visual_odometry import StereoMotion
-            self.motion = StereoMotion(cfg, self.size, self.rotation, self.origin)
 
     def observe(self, pair):
         start = time.monotonic()
+        if self.backend == "depthai":
+            # Keep invalid zeros and edges intact. Never smooth through an obstacle.
+            cv2.resize(pair.depth_mm, self.size, dst=self._depth_mm,
+                       interpolation=cv2.INTER_NEAREST_EXACT)
+            z = self._depth_mm.astype(np.float32) * .001
+            near = (z > 0) & (z < self.min_depth)
+            result = self._regions(z, (z >= self.min_depth) & (z <= self.max_depth), near)
+            self.last_ms = (time.monotonic()-start)*1000
+            return result
         for image, dst in zip((pair.left, pair.right),self._mono):
             cv2.resize(image,self.size,dst=self._small,interpolation=cv2.INTER_AREA)
             cv2.cvtColor(self._small,cv2.COLOR_BGR2GRAY,dst=dst)
@@ -158,17 +175,22 @@ class DepthWatch:
 
     def regions(self, disparity):
         self.candidates = []
-        candidates = []
         w, h = self.size
         if disparity.shape != (h,w):
             return UNKNOWN, []
         near = disparity > self.fb/self.min_depth
-        band = np.s_[int(h*.30):int(h*.85),int(w*.32):int(w*.78)]
-        if np.count_nonzero(near[band])>=8:
-            return BLOCKED, []
         valid = np.isfinite(disparity) & (disparity >= self.fb/self.max_depth) & ~near
         z = np.zeros_like(disparity,dtype=np.float32)
         np.divide(self.fb,disparity,where=valid,out=z)
+        return self._regions(z, valid, near)
+
+    def _regions(self, z, valid, near):
+        self.candidates = []
+        candidates = []
+        w, h = self.size
+        band = np.s_[int(h*.30):int(h*.85),int(w*.32):int(w*.78)]
+        if np.count_nonzero(near[band])>=8:
+            return BLOCKED, []
         # Keep the central approach corridor observable in every sector. Sparse,
         # washed out or occluded images are never a clear-to-move indication.
         band = valid[int(h*.3):int(h*.8), int(w*.32):int(w*.78)]

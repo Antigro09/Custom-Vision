@@ -230,6 +230,11 @@ def _match(template, strip):
 class StereoRanger:
     """Robust central patch consensus. All lengths refer to the rectified left optical center."""
 
+    @staticmethod
+    def matches(pair, captured, shape):
+        return (pair is not None and pair.captured_s == captured
+                and pair.left.shape == tuple(shape) and pair.right.shape == pair.left.shape)
+
     def __init__(self, settings, matrix):
         self.settings = settings
         self.fb = matrix[0, 0] * settings["baseline_m"]

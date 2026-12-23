@@ -1,4 +1,7 @@
 .venv/
+vendor-oak/
+config/oak-local.yaml
+*.nv12
 __pycache__/
 *.py[cod]
 .pytest_cache/

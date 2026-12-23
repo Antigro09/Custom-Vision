@@ -58,7 +58,7 @@ class RuntimeController:
             if current is None:
                 raise ValueError("Unknown live pipeline")
             camera = current["camera"]
-            if ("stereo" in camera or camera.get("backend") == "gstreamer" or
+            if ("stereo" in camera or camera.get("backend") in ("gstreamer", "depthai") or
                     camera.get("capture_correction_verified")):
                 raise ValueError("Use camera setup to change synchronized or calibrated timing")
             path = device_path(camera["source"])
@@ -155,7 +155,7 @@ class RuntimeController:
                 if (old_capture and new_camera.get('capture_correction_verified') and
                         (self._camera_signature(old_capture) != self._camera_signature(pipeline)
                          or any(old_camera.get(key) != new_camera.get(key)
-                                for key in ('mjpeg_grayscale', 'stereo', 'controls', 'v4l2_buffers')))):
+                                for key in ('mjpeg_grayscale', 'stereo', 'oak', 'controls', 'v4l2_buffers')))):
                     for target in (new_camera, checked['camera']):
                         target['capture_correction_verified'] = False
                         target['capture_correction_uncertainty_ms'] = None

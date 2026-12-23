@@ -16,6 +16,9 @@ def signature(text):
 
 def live_device(cfg):
     src = cfg["camera"]["source"]
+    if cfg["camera"].get("backend") == "depthai":
+        return (cfg.get("input_kind", "camera") == "camera" and src == "oak-d-s2-ff"
+                and bool(cfg["camera"].get("oak", {}).get("binding")))
     return (cfg.get("input_kind", "camera") == "camera"
             and cfg["camera"].get("backend", "auto") in ("auto", "v4l2")
             and (type(src) is int or str(src).startswith("/dev/")))
