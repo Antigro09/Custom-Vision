@@ -1194,7 +1194,7 @@
       show(
         "info",
         clip.live
-          ? "Recording"
+          ? clip.source==="V8 live"?"Live · unsaved":"Recording"
           : frames.length + " frames  /  " + num(end()) + " s",
       );
       show(
@@ -1246,7 +1246,7 @@
             if (frames.length > 100) frames.shift();
             pos = frames.length - 1;
             render();
-            show("info", "Recording");
+            show("info", clip.source==="V8 live"?"Live · unsaved":"Recording");
           }
         } catch {
           show("info", "Feed unavailable");

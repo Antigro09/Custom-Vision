@@ -155,9 +155,79 @@ def record(args, read):
         link.close()
 
 
+def preview(args):
+    """Stationary preview only. Hold one encoded frame, never write video."""
+    from types import SimpleNamespace
+
+    import cv2
+
+    from .geometry import Scene
+
+    plane = (
+        Plane(json.loads(args.plane.read_text()), args.camera) if args.plane else None
+    )
+    import time
+
+    stream = SimpleNamespace(latest=None)
+    if not args.camera.startswith("/dev/v4l/by-id/"):
+        raise ValueError("Use a stable USB camera path")
+    server = serve(
+        {
+            "title": "Live webcam",
+            "source": "V8 live",
+            "mode": "Stationary",
+            "live": True,
+            "frames": [],
+        },
+        args.port,
+        recorder=stream,
+    )
+    try:
+        start = None
+        for attempt in range(20):
+            try:
+                with camera(args.camera) as read:
+                    scene = Scene(plane)
+                    last = -1.0
+                    while True:
+                        frame, us, dets, _ = read()
+                        if start is None:
+                            start = us
+                        t = (us - start) / 1e6
+                        estimate = scene.update(t, dets)
+                        if t - last < 0.09:
+                            continue
+                        ok, jpg = cv2.imencode(
+                            ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 78]
+                        )
+                        if not ok:
+                            raise RuntimeError("Preview encoding failed")
+                        stream.latest = (
+                            us / 1e6,
+                            dict(t=t, detections=dets, link="off", **estimate),
+                            jpg,
+                        )
+                        last = t
+            except (RuntimeError, ValueError, cv2.error) as exc:
+                stream.latest = None
+                print(f"Preview unavailable: {exc}", flush=True)
+                if attempt == 19:
+                    raise
+                time.sleep(2)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="cmd", required=True)
+    live = commands.add_parser(
+        "preview", help="Stationary live view without disk recording"
+    )
+    live.add_argument("--camera", required=True)
+    live.add_argument("--plane", type=Path)
+    live.add_argument("--port", type=int, default=16816)
     labels = commands.add_parser("score")
     labels.add_argument("path", type=Path)
     labels.add_argument("csv", type=Path)
@@ -194,6 +264,9 @@ def main():
             mode.add_argument("--stationary", action="store_true")
             mode.add_argument("--moving", action="store_true")
     args = parser.parse_args()
+    if args.cmd == "preview":
+        preview(args)
+        return
     if args.cmd == "score":
         from .score import score
 

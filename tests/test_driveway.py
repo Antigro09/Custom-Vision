@@ -397,3 +397,41 @@ def test_capture_path_including_grid_without_hardware(monkeypatch, tmp_path):
         cli.grid(args, read)
     assert calls == ["released", "closed"]
     assert Plane(json.loads(args.out.read_text()), args.camera).rms < 0.001
+
+
+def test_preview_clears_old_frames_on_reconnect(monkeypatch):
+    import argparse
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    observed = []
+    stream = SimpleNamespace()
+    image = np.zeros((720, 1280, 3), np.uint8)
+
+    def serve(data, port, recorder):
+        stream.source = recorder
+        return SimpleNamespace(shutdown=lambda: None, server_close=lambda: None)
+
+    @contextmanager
+    def camera(path):
+        assert stream.source.latest is None
+
+        def read():
+            if stream.source.latest is None:
+                return image, 1000000 + len(observed) * 200000, [hit()], 0
+            observed.append(stream.source.latest[1])
+            if len(observed) == 1:
+                raise RuntimeError("test gap")
+            raise KeyboardInterrupt
+
+        yield read
+
+    monkeypatch.setattr(cli, "camera", camera)
+    monkeypatch.setattr(cli, "serve", serve)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    with pytest.raises(KeyboardInterrupt):
+        cli.preview(
+            argparse.Namespace(camera="/dev/v4l/by-id/test", plane=None, port=0)
+        )
+    assert [f["t"] for f in observed] == [0.0, 0.2]
+    assert all(f["reason"] == "Need calibration" for f in observed)

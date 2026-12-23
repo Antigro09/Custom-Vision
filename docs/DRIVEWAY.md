@@ -123,3 +123,7 @@ Use the numeric portion of the matched track ID, blank for a miss, or `wrong` fo
 ```
 
 The scorer reports requested, missing, incorrect, hidden and scored counts, plus mean, median and p95 error in centimeters for last observed position, short constant velocity and the slowing model. Check crowded scenes separately for count and grouping errors. For the portfolio, pair the physical setup with one real miss, the prediction, its measured error and what you changed. Label synthetic replays clearly. No driveway performance has been measured yet.
+
+## Stationary live preview
+
+With the robot disabled, run `"$tool" preview --camera "$cam"` and forward port 16816 over SSH. Add `--plane "$day/plane.json"` only with a matching survey and unchanged mount. The local page shows V8 detections and refreshes up to about 10 times a second. It stores no video and makes no NetworkTables connection. Stale frames disappear. The preview retries the same camera path after a brief disconnect, up to 20 attempts. Stop with Ctrl+C before surveying or recording. Recordings still stop on camera failure to keep each clip continuous.
