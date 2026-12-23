@@ -127,3 +127,21 @@ The scorer reports requested, missing, incorrect, hidden and scored counts, plus
 ## Stationary live preview
 
 With the robot disabled, run `"$tool" preview --camera "$cam"` and forward port 16816 over SSH. Add `--plane "$day/plane.json"` only with a matching survey and unchanged mount. The local page shows V8 detections and refreshes up to about 10 times a second. It stores no video and makes no NetworkTables connection. Stale frames disappear. The preview retries the same camera path after a brief disconnect, up to 20 attempts. Stop with Ctrl+C before surveying or recording. Recordings still stop on camera failure to keep each clip continuous.
+
+### Wide-angle webcam survey
+
+The preview also accepts a fuel-plane-2 file with raw pixel points and a radial
+coefficient. For the stationary nine-ball test, take the median detection center
+at each visually identified mark over 40 frames. For each candidate k from
+-0.300 through 0.500 in steps of 0.001, divide each pixel offset from (640,360)
+by 1 − k times its squared length divided by 640², then add the center back.
+Fit a homography on marks 1–6 and minimize summed squared metric residuals
+on those six alone. Keep marks 7–9 for validation. The standard grid command
+still produces version 1. Keep per-camera files private and use --plane for preview.
+
+On the indoor webcam, k = 0.365 reduced three-point check RMS from 17.7 to
+5.2 cm (worst check 7.6 cm). This is a single stationary setup with the
+diagram distances assumed. Verify new placements before relying on it.
+Out-of-bounds centers within two pixels of a surveyed vertex snap to that
+vertex in version 2. Other out-of-bounds detections remain excluded.
+The mount, lens, crop and resolution must stay fixed. Never reuse for an OAK.

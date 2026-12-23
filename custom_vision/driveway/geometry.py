@@ -37,11 +37,14 @@ class Plane:
 
     def __init__(self, data, device):
         if (
-            data["format"] != "fuel-plane-1"
+            data["format"] not in ("fuel-plane-1", "fuel-plane-2")
             or data["device"] != device
             or tuple(data["size"]) != SIZE
         ):
             raise ValueError("Recalibrate for this camera and resolution")
+        self.radial = float(data["radial"]) if data["format"] == "fuel-plane-2" else 0.0
+        if not -0.5 <= self.radial <= 0.5:
+            raise ValueError("Invalid radial correction")
         points = np.array(data["points"], np.float64)
         if (
             points.ndim != 2
@@ -66,19 +69,20 @@ class Plane:
             or cv2.contourArea(cv2.convexHull(fit[:, 2:].astype(np.float32))) < 0.4
         ):
             raise ValueError("Spread marks across near, far, left and right")
-        self.H, _ = cv2.findHomography(fit[:, :2], fit[:, 2:], 0)
+        rect = np.array([self.rectify(u, v) for u, v in fit[:, :2]])
+        self.H, _ = cv2.findHomography(rect, fit[:, 2:], 0)
         if self.H is None or not np.isfinite(self.H).all():
             raise ValueError("Degenerate survey")
-        scale = fit[:, :2] @ self.H[2, :2] + self.H[2, 2]
+        scale = rect @ self.H[2, :2] + self.H[2, 2]
         if min(scale) * max(scale) <= 0:
             raise ValueError("Survey crosses the horizon")
         # This rig looks forward and is upright. A reversed left/right
         # survey or a backwards near/far axis must fail even with zero RMS.
         u0, v0 = fit[:, :2].mean(axis=0)
-        x0, y0 = transform(self.H, u0, v0)
+        x0, y0 = self.project(u0, v0)
         if (
-            transform(self.H, u0 + 1, v0)[1] >= y0
-            or transform(self.H, u0, v0 + 1)[0] >= x0
+            self.project(u0 + 1, v0)[1] >= y0
+            or self.project(u0, v0 + 1)[0] >= x0
         ):
             raise ValueError(
                 "Check survey axes. Robot left is positive, forward is positive"
@@ -87,7 +91,7 @@ class Plane:
         for u, v, x, y in points:
             if cv2.pointPolygonTest(self.hull, (float(u), float(v)), False) < 0:
                 raise ValueError("Check marks must be inside the measured area")
-            residual.append(math.dist((x, y), transform(self.H, u, v)))
+            residual.append(math.dist((x, y), self.project(u, v)))
         self.check_errors = residual[-3:]
         self.rms = float(np.sqrt(np.mean(np.square(self.check_errors))))
         if max(residual) > 0.12 or self.rms > 0.08:
@@ -96,17 +100,35 @@ class Plane:
             )
         self.data = data
 
+    def rectify(self, u, v):
+        if not self.radial:
+            return u, v
+        du, dv = u - SIZE[0] / 2, v - SIZE[1] / 2
+        scale = 1 - self.radial * (du**2 + dv**2) / (SIZE[0] / 2)**2
+        return SIZE[0] / 2 + du / scale, SIZE[1] / 2 + dv / scale
+
+    def project(self, u, v):
+        return transform(self.H, *self.rectify(u, v))
+
     def hit(self, i, det):
         uv = center(det)
-        if uv is None or cv2.pointPolygonTest(self.hull, uv, False) < 0:
+        if uv is None:
             return None
+        if cv2.pointPolygonTest(self.hull, uv, False) < 0:
+            # Quantization jitter at a surveyed corner. Never project outside.
+            if self.data["format"] != "fuel-plane-2":
+                return None
+            corner = min(self.hull[:, 0], key=lambda pt: math.dist(pt, uv))
+            if math.dist(corner, uv) > 2:
+                return None
+            uv = tuple(map(float, corner))
         u, v = uv
-        pos = transform(self.H, u, v)
+        pos = self.project(u, v)
         # Propagate a two-pixel perturbation and held-out spatial residual.
         sigma = math.hypot(
             max(0.008, self.rms),
-            math.dist(pos, transform(self.H, u + 2, v)),
-            math.dist(pos, transform(self.H, u, v + 2)),
+            math.dist(pos, self.project(u + 2, v)),
+            math.dist(pos, self.project(u, v + 2)),
         )
         if sigma > 0.20 or not 0.05 <= pos[0] <= 10:
             return None

@@ -435,3 +435,22 @@ def test_preview_clears_old_frames_on_reconnect(monkeypatch):
         )
     assert [f["t"] for f in observed] == [0.0, 0.2]
     assert all(f["reason"] == "Need calibration" for f in observed)
+
+
+def test_radial_survey_and_corner_jitter():
+    data = survey()
+    data.update(format="fuel-plane-2", radial=0.35)
+    for pt in data["points"]:
+        offset = np.array(pt[:2]) - [640, 360]
+        r2 = offset @ offset / 640**2
+        pt[:2] = [640, 360] + offset * 2 / (1 + math.sqrt(1 + 1.4 * r2))
+    plane = Plane(data, "cam")
+    assert plane.rms < 0.001
+    u, v, x, y = data["points"][0]
+    assert plane.project(u, v) == pytest.approx((x, y), abs=0.001)
+    det = hit()
+    for shift, accepted in [(1, True), (5, False)]:
+        det["bbox_xyxy"] = [u - 10, v + shift - 10, u + 10, v + shift + 10]
+        assert (plane.hit(0, det) is not None) == accepted
+    with pytest.raises(ValueError):
+        Plane(dict(data, radial=1), "cam")
