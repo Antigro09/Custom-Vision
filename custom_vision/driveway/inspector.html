@@ -1,0 +1,1330 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>World Model Inspector · 1086</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #eaf0f6;
+        --muted: #99acbf;
+        --deep: #0b1119;
+        --sheet: #141e29;
+        --edge: #293743;
+        --ice: #57dbe3;
+        --sun: #ffcf53;
+        --miss: #ff916e;
+        --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--deep);
+        color: var(--ink);
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      header,
+      .line,
+      .bar,
+      section > div,
+      footer,
+      .controls,
+      .legend,
+      .seg,
+      aside {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        height: 62px;
+        padding: 0 2.4%;
+        background: #101923;
+        border-bottom: 1px solid var(--edge);
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+        color: var(--ice);
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 19px;
+        letter-spacing: -0.6px;
+        font-weight: 620;
+      }
+      h2 {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.12px;
+      }
+      small,
+      .mono,
+      time,
+      select,
+      .tag {
+        font: 12px var(--mono);
+        color: var(--muted);
+      }
+      small,
+      .tag {
+        font-size: 11px;
+        letter-spacing: 0.05em;
+      }
+      .flex {
+        flex: 1;
+      }
+      .ice {
+        color: var(--ice);
+      }
+      .sun {
+        color: var(--sun);
+      }
+      .miss {
+        color: var(--miss);
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .tag {
+        padding: 5px 8px;
+        border: 1px solid #435465;
+        border-radius: 4px;
+        text-transform: uppercase;
+      }
+      .tag.sun {
+        border-color: #6d5835;
+        background: #30281c;
+      }
+      main {
+        max-width: 1660px;
+        margin: auto;
+        padding: 0 2.4% 16px;
+      }
+      .line {
+        height: 59px;
+      }
+      .line strong {
+        font-size: 16px;
+        letter-spacing: -0.3px;
+      }
+      .seg {
+        gap: 2px;
+        padding: 3px;
+        background: #0e161f;
+        border: 1px solid var(--edge);
+        border-radius: 6px;
+      }
+      button,
+      select {
+        background: none;
+        color: var(--muted);
+        border: none;
+        border-radius: 4px;
+        font: inherit;
+        cursor: pointer;
+        padding: 6px 10px;
+      }
+      button:hover,
+      select:hover {
+        background: #2a3a49;
+        color: white;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      canvas:focus-visible {
+        outline: 2px solid var(--ice);
+      }
+      .seg button {
+        font: 12px var(--mono);
+        padding: 5px 9px;
+      }
+      .seg [aria-pressed="true"] {
+        color: var(--ice);
+        background: #1c4049;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: 1.28fr 1fr;
+        gap: 12px;
+      }
+      section,
+      .controls {
+        background: var(--sheet);
+        border: 1px solid var(--edge);
+        border-radius: 9px;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .bar {
+        height: 42px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--edge);
+        gap: 9px;
+      }
+      svg {
+        flex-shrink: 0;
+        width: 17px;
+        height: 17px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+      }
+      .viewport {
+        position: relative;
+        height: clamp(235px, min(30vw, calc(100vh - 552px)), 492px);
+        background: #080e14;
+      }
+      #map,
+      #camera {
+        cursor: crosshair;
+      }
+      .legend,
+      footer {
+        font-size: 12px;
+        color: var(--muted);
+        padding: 0 15px;
+        min-height: 34px;
+        gap: 16px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .dash {
+        width: 17px;
+        border-top: 2px dashed var(--ice);
+      }
+      .ring {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        border: 1px solid var(--ice);
+        background: #57dbe32a;
+      }
+      #state {
+        font: 11px var(--mono);
+        letter-spacing: 0.05em;
+      }
+      #metrics {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 12px 16px 7px;
+      }
+      #metrics b {
+        font: 600 21px var(--mono);
+        display: block;
+        letter-spacing: -0.6px;
+        margin-top: 5px;
+      }
+      #metrics em {
+        font: 12px var(--mono);
+        color: var(--muted);
+        letter-spacing: 0;
+      }
+      #chart {
+        height: 90px;
+        cursor: ew-resize;
+      }
+      #hint,
+      #why {
+        min-height: 30px;
+        font-size: 12px;
+        color: var(--muted);
+        padding: 5px 16px 9px;
+      }
+      #ranks {
+        display: block;
+        overflow-y: auto;
+        height: 162px;
+      }
+      #ranks button,
+      .columns {
+        display: grid;
+        grid-template-columns: 30px 1.4fr 0.6fr 1fr 54px;
+        gap: 8px;
+        padding: 0 16px;
+        width: 100%;
+        text-align: left;
+        align-items: center;
+        height: 34px;
+        border-radius: 0;
+        font-size: 13px;
+        color: var(--ink);
+      }
+      .columns {
+        height: 25px;
+        font: 10px var(--mono);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      #ranks button:first-of-type {
+        background: #1a353e;
+        box-shadow: inset 3px 0 var(--ice);
+      }
+      #ranks button:hover {
+        background: #314757;
+      }
+      #ranks i {
+        height: 5px;
+        background: #384a58;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      #ranks i span {
+        display: block;
+        height: 100%;
+        background: #8ba3bd;
+      }
+      #ranks button:first-of-type i span {
+        background: var(--ice);
+      }
+      #ranks button:first-of-type b,
+      #ranks button:first-of-type strong {
+        color: var(--ice);
+      }
+      #ranks strong {
+        font: 13px var(--mono);
+        text-align: right;
+      }
+      .columns :last-child {
+        text-align: right;
+      }
+      .controls {
+        margin-top: 12px;
+        padding: 10px 16px;
+        gap: 9px;
+        min-height: 57px;
+      }
+      .controls button {
+        display: grid;
+        place-items: center;
+        padding: 7px;
+      }
+      #play {
+        background: var(--ice);
+        color: #0b2431;
+      }
+      #seek {
+        min-width: 70px;
+        flex: 1;
+        accent-color: var(--ice);
+        cursor: pointer;
+      }
+      time {
+        white-space: nowrap;
+        color: var(--ink);
+      }
+      select {
+        border: 1px solid #435465;
+        padding: 5px;
+        font-size: 12px;
+      }
+      #switch {
+        color: var(--ice);
+        font-size: 12px;
+      }
+      #jump {
+        display: inline-flex;
+        gap: 6px;
+        color: var(--miss);
+        font-size: 12px;
+      }
+      #trackSelect {
+        max-width: 115px;
+      }
+      .controls[hidden],
+      [hidden] {
+        display: none !important;
+      }
+      footer {
+        padding: 5px 1px 0;
+        line-height: 1.4;
+      }
+      @media (min-width: 781px) and (max-height: 830px) {
+        header {
+          height: 47px;
+        }
+        .line {
+          height: 48px;
+        }
+        .viewport {
+          height: clamp(226px, calc(100vh - 490px), 336px);
+        }
+        .controls {
+          min-height: 48px;
+          padding: 6px 12px;
+        }
+        .bar {
+          height: 35px;
+        }
+        #chart {
+          height: 78px;
+        }
+        footer {
+          font-size: 11px;
+        }
+      }
+      @media (max-width: 970px) {
+        .wide {
+          display: none;
+        }
+        .bar,
+        .legend {
+          padding: 0 10px;
+        }
+        .legend {
+          gap: 9px;
+        }
+        #metrics b {
+          font-size: 17px;
+        }
+        .columns,
+        #ranks button {
+          grid-template-columns: 20px 1.3fr 0.7fr 0.7fr 40px;
+          padding: 0 10px;
+        }
+        .workspace {
+          grid-template-columns: 1.12fr 1fr;
+        }
+        .bar {
+          gap: 6px;
+        }
+      }
+      @media (max-width: 780px) {
+        header {
+          height: 53px;
+          gap: 8px;
+        }
+        h1 {
+          font-size: 16px;
+        }
+        .tag {
+          font-size: 9px;
+        }
+        .line {
+          height: auto;
+          flex-wrap: wrap;
+          padding: 10px 0;
+          gap: 6px;
+        }
+        .line strong {
+          font-size: 14px;
+        }
+        .workspace {
+          grid-template-columns: 1fr;
+          gap: 9px;
+        }
+        .viewport {
+          height: auto;
+          aspect-ratio: 16/9;
+        }
+        .mapbox {
+          aspect-ratio: 1.35;
+        }
+        .seg button {
+          padding: 5px 6px;
+        }
+        .controls {
+          flex-wrap: wrap;
+          position: sticky;
+          bottom: 3px;
+          padding: 8px;
+          gap: 5px;
+        }
+        #seek {
+          order: -1;
+          flex-basis: 100%;
+        }
+        .legend {
+          flex-wrap: wrap;
+          font-size: 11px;
+        }
+        #metrics {
+          padding: 10px;
+          gap: 6px;
+        }
+        small {
+          font-size: 10px;
+        }
+        #jump {
+          font-size: 11px;
+        }
+        footer {
+          flex-wrap: wrap;
+          gap: 4px;
+        }
+        .bar .mono {
+          font-size: 11px;
+        }
+        #hint,
+        #why {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <svg class="logo" viewBox="0 0 32 32">
+        <path d="M3 12V4H11M21 4H29V12M3 20V28H11M21 28H29V20" />
+        <circle cx="16" cy="16" r="7" />
+        <circle cx="16" cy="16" r="2" fill="currentColor" />
+      </svg>
+      <h1>World Model Inspector</h1>
+      <small class="wide">/ &nbsp; TEAM 1086</small>
+      <div class="flex"></div>
+      <span class="tag sun" id="source"></span
+      ><span class="tag wide">Read only</span>
+    </header>
+    <main>
+      <div class="line">
+        <strong id="title"></strong><span class="mono wide" id="info"></span>
+        <div class="flex"></div>
+        <span class="muted wide">Forecast</span>
+        <div class="seg" id="horizons" aria-label="Prediction horizon"></div>
+      </div>
+      <div class="workspace">
+        <section>
+          <div class="bar">
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="5" width="14" height="14" rx="2" />
+              <path d="M16 10l6-4v12l-6-4z" />
+            </svg>
+            <h2 id="viewTitle">Camera</h2>
+            <span class="flex"></span><span class="mono" id="frame"></span>
+          </div>
+          <div class="viewport">
+            <canvas
+              width="1280"
+              height="720"
+              id="camera"
+              aria-label="Camera image with clickable detections"
+            ></canvas>
+          </div>
+          <div class="legend">
+            <span><i class="dot sun"></i><span id="detCount"></span></span
+            ><span id="held" class="miss"></span><span class="flex"></span
+            ><span class="mono" id="camMeta"></span>
+          </div>
+        </section>
+        <section>
+          <div class="bar">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 3L2 9l10 6 10-6zM2 14l10 6 10-6" />
+            </svg>
+            <h2>Local map</h2>
+            <span class="flex"></span><span class="mono" id="mapStatus"></span>
+          </div>
+          <div class="viewport mapbox">
+            <canvas
+              id="map"
+              aria-label="Robot and tracked FUEL in meters"
+            ></canvas>
+          </div>
+          <div class="legend">
+            <span><i class="dot sun"></i>FUEL</span
+            ><span><i class="dash"></i>Forecast</span
+            ><span><i class="ring"></i>Uncertainty</span
+            ><span class="flex"></span><span class="muted">↑ Forward</span>
+          </div>
+        </section>
+        <section>
+          <div class="bar">
+            <svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 5 16 3-8h4" /></svg>
+            <h2>Motion</h2>
+            <select id="trackSelect" aria-label="Selected track"></select
+            ><span class="flex"></span><span id="state" class="ice"></span>
+          </div>
+          <div id="metrics"></div>
+          <canvas
+            id="chart"
+            aria-label="Speed history in meters per second"
+          ></canvas>
+          <div id="hint"></div>
+        </section>
+        <section>
+          <div class="bar">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h13M3 18h8" /></svg>
+            <h2>Pickup ranking</h2>
+            <div class="flex"></div>
+            <span class="mono" id="when"></span>
+          </div>
+          <div id="ranks"></div>
+          <div id="why"></div>
+        </section>
+      </div>
+      <div class="controls" id="transport">
+        <button id="prev" aria-label="Previous frame">
+          <svg viewBox="0 0 24 24"><path d="M5 5v14M19 5L9 12l10 7z" /></svg>
+        </button>
+        <button id="play" aria-label="Play"></button>
+        <button id="next" aria-label="Next frame">
+          <svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7z" /></svg>
+        </button>
+        <time id="clock"></time
+        ><input
+          id="seek"
+          type="range"
+          aria-label="Scrub replay"
+          min="0"
+          step="1"
+        />
+        <select id="rate" aria-label="Playback speed">
+          <option value=".25">0.25×</option>
+          <option value=".5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+        </select>
+        <button id="jump">↗ Detection gap</button
+        ><button hidden id="switch">↗ Pick change</button>
+      </div>
+      <footer>
+        <span id="note"></span><span class="flex"></span
+        ><span class="wide"
+          >Space &nbsp; Play / pause &nbsp;&nbsp; ← → &nbsp; Step</span
+        >
+      </footer>
+    </main>
+    <script>
+      "use strict";
+      const clip = /*CLIP*/ null,
+        frames = clip.frames,
+        $ = (id) => document.getElementById(id);
+      const ice = "#57dbe3",
+        sun = "#ffcf53",
+        miss = "#ff916e",
+        muted = "#99acbf",
+        mono = "ui-monospace,Menlo,monospace",
+        hs = [0.16, 0.32, 0.5, 1];
+      let pos = clip.start || 0,
+        selected = 1,
+        h = 2,
+        playing = false,
+        lastTick = 0,
+        elapsed = 0,
+        imageIndex = -1,
+        mapPoints = [],
+        lastImage = null;
+      const end = () => frames.at(-1)?.t || 0,
+        track = (f) => f?.tracks.find((tr) => tr.id === selected),
+        speed = (tr) => Math.hypot(tr.vx, tr.vy);
+      const num = (v, n = 2) => (v == null ? "—" : v.toFixed(n)),
+        id = (k) => "F" + String(k).padStart(2, "0");
+      const show = (k, v) => ($(k).textContent = v);
+      function canvas(key) {
+        const el = $(key),
+          w = el.clientWidth,
+          b = el.clientHeight,
+          r = window.devicePixelRatio || 1;
+        el.width = Math.round(w * r);
+        el.height = Math.round(b * r);
+        const c = el.getContext("2d");
+        c.scale(r, r);
+        return [c, w, b];
+      }
+      function line(c, x, y, a, b, color, width = 1) {
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(a, b);
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke();
+      }
+      function circle(c, x, y, r, fill, border, width = 1) {
+        c.beginPath();
+        c.arc(x, y, r, 0, 2 * Math.PI);
+        c.fillStyle = fill;
+        c.fill();
+        if (border) {
+          c.strokeStyle = border;
+          c.lineWidth = width;
+          c.stroke();
+        }
+      }
+      function label(
+        c,
+        text,
+        x,
+        y,
+        color = muted,
+        size = 11,
+        align = "center",
+      ) {
+        c.fillStyle = color;
+        c.font = "500 " + size + "px " + mono;
+        c.textAlign = align;
+        c.fillText(text, x, y);
+      }
+      function carpet() {
+        const bg = document.createElement("canvas");
+        bg.width = 1280;
+        bg.height = 720;
+        const c = bg.getContext("2d");
+        const floor = c.createLinearGradient(0, 194, 0, 720);
+        floor.addColorStop(0, "#374853");
+        floor.addColorStop(1, "#1c2d39");
+        c.fillStyle = floor;
+        c.fillRect(0, 0, 1280, 720);
+        const pt = (x, y) => [
+          640 - (780 * y) / (x + 0.22),
+          110 + 678 / (x + 0.22),
+        ];
+        for (let x = 0.5; x < 6; x += 0.5)
+          line(c, ...pt(x, -6), ...pt(x, 6), "#b5c3cb2d", 1.4);
+        for (let y = -5; y <= 5; y += 0.5)
+          line(c, ...pt(0.4, y), ...pt(6, y), "#b5c3cb2d", 1.4);
+        for (let y of [-1.8, 1.8]) {
+          line(c, ...pt(0.3, y), ...pt(6, y), "#d7e2e6a0", 9);
+        }
+        for (let x = 1; x <= 4; x++) {
+          for (let y of [-1, 0, 1]) {
+            line(c, ...pt(x, y - 0.065), ...pt(x, y + 0.065), "#dfe8eb90", 3);
+            line(c, ...pt(x - 0.065, y), ...pt(x + 0.065, y), "#dfe8eb90", 3);
+          }
+        }
+        const wall = c.createLinearGradient(0, 0, 0, 223);
+        wall.addColorStop(0, "#263441");
+        wall.addColorStop(1, "#121e2c");
+        c.fillStyle = wall;
+        c.fillRect(0, 0, 1280, 220);
+        for (let i = 0; i < 8; i++) {
+          const x = i * 182 - 4;
+          c.fillStyle = "#435361";
+          c.fillRect(x, 0, 5, 203);
+          c.fillStyle = "#82939a";
+          c.fillRect(x, 0, 1, 203);
+        }
+        line(c, 0, 200, 1280, 200, "#62727c", 6);
+        line(c, 0, 214, 1280, 214, "#080f16", 11);
+        label(c, "1 0 8 6", 640, 112, "#99adbc90", 48);
+        for (let x of [220, 830]) line(c, x, 96, x + 230, 96, "#99adbc4a", 3);
+        let seed = 1086;
+        const img = c.getImageData(0, 0, 1280, 720);
+        for (let i = 0; i < img.data.length; i += 4) {
+          seed = (seed * 16807) % 2147483647;
+          const grain =
+            (seed / 2147483647 - 0.5) * (i < 1280 * 220 * 4 ? 5 : 18);
+          for (let k = 0; k < 3; k++) img.data[i + k] += grain;
+        }
+        c.putImageData(img, 0, 0);
+        return bg;
+      }
+      const bg = clip.demo ? carpet() : null;
+      function drawFeed(f, img) {
+        const [c, w, b] = canvas("camera"),
+          scale = Math.min(w / 1280, b / 720),
+          off = (w - 1280 * scale) / 2,
+          top = (b - 720 * scale) / 2;
+        c.translate(off, top);
+        c.scale(scale, scale);
+        if (!img && !clip.demo) {
+          label(c, "Waiting for matching frame", 640, 360, muted, 24);
+          return;
+        }
+        c.drawImage(img || bg, 0, 0, 1280, 720);
+        if (clip.demo)
+          for (const [u, v, r] of f.pixels) {
+            c.save();
+            c.translate(u, v + r);
+            c.scale(1, 0.25);
+            const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1.6 * r);
+            shade.addColorStop(0, "#000c");
+            shade.addColorStop(1, "#0000");
+            circle(c, 0, 0, 1.6 * r, shade);
+            c.restore();
+            const g = c.createRadialGradient(
+              u - 0.34 * r,
+              v - 0.44 * r,
+              0.05 * r,
+              u,
+              v,
+              r,
+            );
+            g.addColorStop(0, "#fffda1");
+            g.addColorStop(0.46, "#ffe043");
+            g.addColorStop(0.8, "#edb615");
+            g.addColorStop(1, "#aa6a09");
+            circle(c, u, v, r, g);
+          }
+        const indices = new Map(f.tracks.map((t) => [t.index, t]));
+        f.detections.forEach((d, i) => {
+          const tr = indices.get(i),
+            [l, t, r, b] = d.bbox_xyxy,
+            color =
+              tr?.id === selected ? ice : d.label === "fuel" ? sun : muted;
+          c.lineWidth = 1.6 / scale;
+          c.strokeStyle = color;
+          for (let x of [l - 5, r + 5])
+            for (let y of [t - 5, b + 5]) {
+              c.beginPath();
+              c.moveTo(x + (x < l ? 13 : -13), y);
+              c.lineTo(x, y);
+              c.lineTo(x, y + (y < t ? 13 : -13));
+              c.stroke();
+            }
+          const txt = tr ? id(tr.id) : d.label,
+            sz = Math.min(28, 11 / scale),
+            len = txt.length * sz * 0.64 + 13;
+          const x = Math.max(0, Math.min(1280 - len, (l + r - len) / 2));
+          const overlaps = f.detections.some((other) => {
+            const [a, z, b, v] = other.bbox_xyxy;
+            return (
+              other !== d && a < x + len && b > x && z < t && v > t - 22 - sz
+            );
+          });
+          const y =
+            overlaps || t < sz + 21 ? Math.min(704, b + sz + 17) : t - 14;
+          c.fillStyle = "#091119dc";
+          c.fillRect(x, y - sz - 2, len, sz + 8);
+          label(c, txt, x + len / 2, y, color, sz);
+        });
+      }
+      function displayFeed(f) {
+        if (clip.demo) return drawFeed(f);
+        if (lastImage === f) return drawFeed(f, lastImage.img);
+        const key = ++imageIndex,
+          img = new Image();
+        drawFeed(f);
+        img.onload = () => {
+          if (key === imageIndex && frames[pos] === f) {
+            if (lastImage) delete lastImage.img;
+            lastImage = f;
+            f.img = img;
+            drawFeed(f, img);
+          }
+        };
+        img.onerror = () => {
+          if (key === imageIndex) show("camMeta", "Missing JPEG");
+        };
+        img.src = f.jpg ? "data:image/jpeg;base64," + f.jpg : "/frame/" + pos;
+      }
+      function drawMap(f) {
+        const [c, w, b] = canvas("map");
+        mapPoints = [];
+        c.fillStyle = "#0e1923";
+        c.fillRect(0, 0, w, b);
+        if (f.reason) {
+          label(c, f.reason, w / 2, b / 2);
+          return;
+        }
+        const [px, py, angle] = f.pose,
+          co = Math.cos(angle),
+          si = Math.sin(angle);
+        const local = (x, y) => [
+          (x - px) * co + (y - py) * si,
+          (y - py) * co - (x - px) * si,
+        ];
+        const extent = Math.max(
+          4,
+          ...f.tracks.map((t) => local(t.x, t.y)[0] + 0.3),
+        );
+        const lateral = Math.max(
+          2.25,
+          ...f.tracks.map((t) => Math.abs(local(t.x, t.y)[1]) + 0.25),
+        );
+        const s = Math.min(
+            (b - 26) / (extent + 0.65),
+            (w - 40) / (lateral * 2),
+          ),
+          ox = w / 2,
+          oy = b - 0.55 * s;
+        const xy = (x, y) => [ox - y * s, oy - x * s],
+          pt = (x, y) => xy(...local(x, y));
+        for (let i = 0; i <= extent * 2; i++) {
+          const y = oy - (i * s) / 2;
+          line(c, 0, y, w, y, i % 2 ? "#1b2934" : "#293946");
+          if (i % 2 === 0)
+            label(c, i / 2 + " m", 10, y - 5, "#8298ac", 10, "left");
+        }
+        for (let i = -Math.ceil(w / s); i <= w / s; i++) {
+          const x = ox + (i * s) / 2;
+          line(c, x, 0, x, b, i % 2 ? "#1b2934" : "#293946");
+          if (i && i % 2 === 0 && x > 25 && x < w - 25)
+            label(c, -i / 2 + " m", x, b - 10, "#8298ac", 10);
+        }
+        let groupCenter;
+        const best = f.choices[h === 3 ? "1.0" : String(hs[h])]?.[0];
+        if (best) {
+          const p = best.ids
+            .map((i) => f.tracks.find((t) => t.id === i).future[h])
+            .map((v) => pt(v[1], v[2]));
+          const x = p.reduce((a, v) => a + v[0], 0) / p.length,
+            y = p.reduce((a, v) => a + v[1], 0) / p.length;
+          groupCenter = [x, y];
+          const r =
+            Math.max(...p.map((v) => Math.hypot(v[0] - x, v[1] - y))) + 16;
+          c.setLineDash([3, 4]);
+          circle(c, x, y, r, "#ffcf5309", "#ffcf53a0");
+          c.setLineDash([]);
+          label(c, "#1 PICK", x, Math.max(12, y - r - 7), sun, 10);
+        }
+        const a = Math.min(0.8 * s, 68);
+        c.save();
+        c.translate(ox, oy);
+        c.fillStyle = "#243e51";
+        c.strokeStyle = "#b5cbd8";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.roundRect(-a / 2, -a / 2, a, a, 5);
+        c.fill();
+        c.stroke();
+        for (let i of [-1, 1])
+          for (let j of [-1, 1]) {
+            c.fillStyle = "#0b121e";
+            c.fillRect(i * a * 0.37 - 3, j * a * 0.3 - 5, 6, 10);
+          }
+        line(c, -a * 0.28, -a * 0.5, a * 0.28, -a * 0.5, ice, 3);
+        label(c, "1086", 0, 4, "#eaf6ff", Math.min(12, a * 0.21));
+        c.restore();
+        for (const t of f.tracks) {
+          const [x, y] = pt(t.x, t.y),
+            [dt, fx, fy, r] = t.future[h],
+            [u, v] = pt(fx, fy);
+          mapPoints.push([x, y, t.id]);
+          const color = t.age ? miss : ice,
+            focus = t.id === selected;
+          if (focus || speed(t) > 0.1) {
+            c.beginPath();
+            t.trail.forEach((p, i) =>
+              i ? c.lineTo(...pt(...p)) : c.moveTo(...pt(...p)),
+            );
+            c.strokeStyle = "#8196ac";
+            c.lineWidth = 2;
+            c.stroke();
+            circle(c, u, v, Math.max(4, r * s), color + "20", color + "99");
+            c.setLineDash([5, 4]);
+            line(c, x, y, u, v, color, 2);
+            c.setLineDash([]);
+            circle(c, u, v, 3, color);
+          }
+          circle(
+            c,
+            x,
+            y,
+            Math.max(5, 0.077 * s),
+            t.age ? "#101923" : sun,
+            t.age ? miss : "#ffdf86",
+            1.5,
+          );
+          if (focus) circle(c, x, y, 11, "transparent", color, 1.8);
+          const grouped = best?.ids.length > 1 && best.ids.includes(t.id);
+          const dx = grouped ? x - groupCenter[0] : 0,
+            dy = grouped ? y - groupCenter[1] : 0;
+          const shift = grouped && Math.abs(dx) > Math.abs(dy);
+          label(
+            c,
+            id(t.id),
+            x + (shift ? 22 * Math.sign(dx) : 0),
+            y +
+              (shift
+                ? 4
+                : grouped
+                  ? dy < 0
+                    ? -13
+                    : 21
+                  : t.id % 2 === 0
+                    ? -14
+                    : 22),
+            focus || t.age ? color : "#dae5ef",
+            11,
+          );
+        }
+      }
+      function chart() {
+        const [c, w, b] = canvas("chart"),
+          l = 47,
+          r = w - 20;
+        const tmax = Math.max(0.1, end()),
+          tmin = clip.live ? frames[0].t : 0;
+        const tr = frames.map((f) => {
+            const t = track(f);
+            return t?.samples >= 3 ? t : null;
+          }),
+          top = Math.max(
+            1,
+            Math.ceil(Math.max(0, ...tr.map((t) => (t ? speed(t) : 0)))),
+          );
+        const X = (t) =>
+            l + ((r - l) * (t - tmin)) / Math.max(0.01, tmax - tmin),
+          Y = (v) => b - 18 - ((b - 30) * v) / top;
+        for (const v of [0, top / 2, top]) {
+          line(c, l, Y(v), r, Y(v), "#30404e");
+          label(c, num(v, 1), l - 8, Y(v) + 3, muted, 10, "right");
+        }
+        for (let i = 0; i <= 4; i++) {
+          const v = tmin + ((tmax - tmin) * i) / 4;
+          label(c, num(v, 1) + "s", X(v), b - 3, muted, 10);
+        }
+        tr.forEach((v, i) => {
+          if (!v || !tr[i - 1]) return;
+          const x = X(frames[i].t),
+            x0 = X(frames[i - 1].t);
+          if (v.age) {
+            c.fillStyle = "#ff916e29";
+            c.fillRect(x0, 4, x - x0, b - 22);
+          }
+          line(
+            c,
+            x0,
+            Y(speed(tr[i - 1])),
+            x,
+            Y(speed(v)),
+            v.age ? miss : i <= pos ? ice : "#62798a",
+            2,
+          );
+        });
+        const at = X(frames[pos].t);
+        line(c, at, 4, at, b - 18, "#eefbff");
+        if (tr[pos]) circle(c, at, Y(speed(tr[pos])), 4, "white", ice, 1.5);
+      }
+      function render() {
+        const f = frames[pos];
+        if (!f) return;
+        if (!track(f) && f.tracks.length) selected = f.tracks[0].id;
+        const tr = track(f),
+          dt = hs[h],
+          choices = f.choices[dt === 1 ? "1.0" : String(dt)] || [];
+        show(
+          "frame",
+          "Frame " +
+            String(pos + 1).padStart(3, "0") +
+            "  ·  " +
+            num(f.t) +
+            " s",
+        );
+        show(
+          "detCount",
+          f.detections.filter((d) => d.label === "fuel").length + " detected",
+        );
+        const held = f.tracks.filter((t) => t.age).length;
+        show("held", held ? held + " predicted only" : "");
+        show(
+          "camMeta",
+          clip.demo ? "1280 × 720  /  25 FPS" : "1280 × 720  /  NT " + f.link,
+        );
+        show(
+          "mapStatus",
+          f.reason
+            ? "Unavailable"
+            : f.tracks.length + " tracks  ·  " + clip.mode,
+        );
+        show(
+          "state",
+          !tr
+            ? "NO TRACK"
+            : tr.age
+              ? "PREDICTED ONLY"
+              : tr.samples < 3
+                ? "ACQUIRING"
+                : speed(tr) > 0.08
+                  ? "ROLLING"
+                  : "AT REST",
+        );
+        $("state").className = tr?.age ? "miss" : "ice";
+        $("trackSelect").innerHTML = f.tracks
+          .map((t) => '<option value="' + t.id + '">' + id(t.id) + "</option>")
+          .join("");
+        $("trackSelect").value = selected;
+        const metric = (k, v, u) =>
+          "<div><small>" +
+          k +
+          "</small><b>" +
+          v +
+          "<em> " +
+          u +
+          "</em></b></div>";
+        $("metrics").innerHTML =
+          metric(
+            "SPEED",
+            num(tr && tr.samples >= 3 ? speed(tr) : null),
+            "m/s",
+          ) +
+          metric("DRAG", num(tr && tr.samples >= 3 ? tr.drag : null), "m/s²") +
+          metric(
+            "AT +" + Math.round(dt * 1000) + " ms",
+            num(
+              tr
+                ? Math.hypot(tr.future[h][1] - tr.x, tr.future[h][2] - tr.y)
+                : null,
+            ),
+            "m",
+          ) +
+          metric("RADIUS", num(tr ? 100 * tr.future[h][3] : null, 1), "cm");
+        show(
+          "hint",
+          tr
+            ? tr.age
+              ? "Last seen " +
+                Math.round(tr.age * 1000) +
+                " ms ago. Excluded from pickup choices."
+              : (clip.mode === "Stationary" ? "Forward, left" : "Local X, Y") +
+                " (m)    ·    (" +
+                num(tr.x) +
+                ", " +
+                num(tr.y) +
+                ")  →  (" +
+                num(tr.future[h][1]) +
+                ", " +
+                num(tr.future[h][2]) +
+                ")    ·    " +
+                tr.samples +
+                " samples"
+            : f.reason || "Waiting for FUEL",
+        );
+        show("when", "+" + Math.round(dt * 1000) + " ms");
+        const box = $("ranks"),
+          scroll = box.scrollTop;
+        box.innerHTML =
+          '<div class="columns"><span>#</span><span>Area</span><span>Range</span><span></span><span>Score</span></div>';
+        choices.forEach((v, i) => {
+          const el = document.createElement("button"),
+            name =
+              v.ids.length > 1 ? v.ids.length + " balls" : "Single " + id(v.id);
+          el.innerHTML =
+            "<b>" +
+            String(i + 1).padStart(2, "0") +
+            "</b><span>" +
+            name +
+            '</span><span class="mono">' +
+            num(v.distance) +
+            'm</span><i><span style="width:' +
+            (100 * v.score) / choices[0].score +
+            '%"></span></i><strong>' +
+            num(v.score) +
+            "</strong>";
+          el.title = "Inspect " + v.ids.map(id).join(", ");
+          el.onclick = () => {
+            selected = v.id;
+            render();
+          };
+          box.append(el);
+        });
+        box.scrollTop = scroll;
+        show(
+          "why",
+          !choices.length
+            ? f.reason || "Waiting for stable observations."
+            : "Score favors more visible balls, shorter range and less uncertainty.",
+        );
+        $("seek").value = pos;
+        show("clock", num(f.t) + " / " + num(end()) + " s");
+        displayFeed(f);
+        drawMap(f);
+        chart();
+      }
+      function jump(i) {
+        play(false);
+        pos = Math.max(0, Math.min(frames.length - 1, i));
+        render();
+      }
+      function play(on) {
+        playing = on;
+        if (on) {
+          if (pos === frames.length - 1) pos = 0;
+          elapsed = frames[pos].t;
+          lastTick = performance.now();
+        }
+        $("play").innerHTML =
+          '<svg viewBox="0 0 24 24" fill="currentColor" style="fill:currentColor"><path d="' +
+          (on ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M6 3l14 9-14 9z") +
+          '"/></svg>';
+        $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+      }
+      function tick(now) {
+        if (playing) {
+          elapsed += ((now - lastTick) / 1000) * Number($("rate").value);
+          lastTick = now;
+          let i = pos;
+          while (i < frames.length - 1 && frames[i + 1].t <= elapsed) i++;
+          if (i !== pos || pos === 0) {
+            pos = i;
+            render();
+          }
+          if (pos === frames.length - 1) play(false);
+        }
+        requestAnimationFrame(tick);
+      }
+      function horizon(index) {
+        h = index;
+        Array.from($("horizons").children).forEach((b, k) =>
+          b.setAttribute("aria-pressed", k === index),
+        );
+        render();
+      }
+      hs.forEach((v, k) => {
+        const b = document.createElement("button");
+        b.textContent = Math.round(v * 1000) + " ms";
+        b.onclick = () => horizon(k);
+        $("horizons").append(b);
+      });
+      show("source", clip.incomplete ? "Partial clip" : clip.source);
+      show("title", clip.title);
+      show("viewTitle", clip.demo ? "Simulated camera" : "Camera");
+      show(
+        "info",
+        clip.live
+          ? "Recording"
+          : frames.length + " frames  /  " + num(end()) + " s",
+      );
+      show(
+        "note",
+        (clip.demo ? "Synthetic observations. " : "") +
+          "Advisory scores only. Radius is a model estimate. No drive commands.",
+      );
+      $("trackSelect").onchange = (e) => {
+        selected = Number(e.target.value);
+        render();
+      };
+      $("map").onclick = (e) => {
+        const nearest = mapPoints.find(
+          ([x, y]) => Math.hypot(e.offsetX - x, e.offsetY - y) < 14,
+        );
+        if (nearest) {
+          selected = nearest[2];
+          render();
+        }
+      };
+      $("camera").onclick = (e) => {
+        const w = e.target.clientWidth,
+          b = e.target.clientHeight,
+          s = Math.min(w / 1280, b / 720),
+          u = (e.offsetX - w / 2) / s + 640,
+          v = (e.offsetY - b / 2) / s + 360;
+        const f = frames[pos];
+        if (!f) return;
+        const found = f.tracks.find((t) => {
+          const box = f.detections[t.index]?.bbox_xyxy;
+          return (
+            box && box[0] <= u && u <= box[2] && box[1] <= v && v <= box[3]
+          );
+        });
+        if (found) {
+          selected = found.id;
+          render();
+        }
+      };
+      window.addEventListener("resize", render);
+      async function live() {
+        try {
+          const res = await fetch("/live", { cache: "no-store" });
+          const f = await res.json();
+          if (!f) throw Error();
+          if (!frames.length || frames.at(-1).t < f.t) {
+            if (frames.length) delete frames.at(-1).jpg;
+            frames.push(f);
+            if (frames.length > 100) frames.shift();
+            pos = frames.length - 1;
+            render();
+            show("info", "Recording");
+          }
+        } catch {
+          show("info", "Feed unavailable");
+          show("camMeta", "STALE");
+          show("mapStatus", "STALE");
+          play(false);
+          imageIndex++;
+          frames.length = 0;
+          lastImage = null;
+          mapPoints = [];
+          for (const k of ["camera", "map", "chart"]) canvas(k);
+          for (const k of [
+            "metrics",
+            "ranks",
+            "frame",
+            "detCount",
+            "state",
+            "held",
+            "hint",
+            "why",
+            "trackSelect",
+          ])
+            show(k, "");
+        }
+        setTimeout(live, 100);
+      }
+      horizon(2);
+      if (clip.live) {
+        $("transport").hidden = true;
+        live();
+      } else {
+        $("seek").max = frames.length - 1;
+        $("seek").oninput = (e) => jump(Number(e.target.value));
+        $("chart").onclick = (e) => {
+          const at = ((e.offsetX - 47) / (e.target.clientWidth - 67)) * end();
+          let i = frames.findIndex((f) => f.t >= at);
+          jump(i < 0 ? frames.length - 1 : i);
+        };
+        $("next").onclick = () => jump(pos + 1);
+        $("prev").onclick = () => jump(pos - 1);
+        $("play").onclick = () => play(!playing);
+        const gap = frames.findIndex((f) => f.tracks.some((t) => t.age > 0));
+        $("jump").hidden = gap < 0;
+        $("jump").onclick = () => {
+          selected = frames[gap].tracks.find((t) => t.age > 0).id;
+          jump(gap);
+        };
+        if (clip.demo) {
+          $("switch").hidden = false;
+          $("switch").onclick = () => {
+            horizon(2);
+            const i = frames.findIndex(
+              (f) => f.choices["0.5"]?.[0]?.ids.length === 2,
+            );
+            if (i >= 0) {
+              selected = frames[i].choices["0.5"][0].ids.at(-1);
+              jump(i);
+            }
+          };
+        }
+        window.addEventListener("keydown", (e) => {
+          if (
+            ["INPUT", "SELECT"].includes(e.target.tagName) ||
+            e.metaKey ||
+            e.altKey ||
+            e.ctrlKey
+          )
+            return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            play(!playing);
+          }
+          if (e.key === "ArrowLeft") jump(pos - 1);
+          if (e.key === "ArrowRight") jump(pos + 1);
+        });
+        play(false);
+        requestAnimationFrame(tick);
+      }
+    </script>
+  </body>
+</html>

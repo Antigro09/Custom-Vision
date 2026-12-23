@@ -1,0 +1,125 @@
+# World Model Inspector · first driveway session
+
+The first question is simple. Can I predict where a yellow ball will roll when the camera misses it for a few frames? I can test that with the kitbot parked. The color webcam and a measured patch of floor are enough. Keep the robot disabled for this entire experiment. No drivetrain code, OAK, AprilTags or live robot network are required.
+
+[Motion model and synthetic results](https://github.com/Antigro09/FRC-World-Model/blob/main/docs/FUEL_MOTION.md) · [Inspector source](../custom_vision/driveway/inspector.html) · [Separate OAK-D S2 setup](OAK-D-S2.md)
+
+## See it first
+
+From Custom-Vision, with FRC-World-Model next to it and the usual desktop vision environment installed, run
+
+```sh
+PYTHONPATH=.:../FRC-World-Model .venv/bin/python -m custom_vision.driveway demo --html build/inspector.html
+```
+
+Open [the local Inspector](http://127.0.0.1:16806/) or the exported HTML file. The export works by itself. This 6.4 s demo generates noisy boxes. The actual tracker and ranker process them in timestamp order. No detector runs on the drawing.
+
+- Space plays and pauses. Arrows step. Click a ball, map point or ranking to inspect it. The four horizon buttons recalculate which forecast you're looking at.
+- **Detection gap** jumps to 1.60 s. F01 stays on the map while its detection is absent for six frames. Its uncertainty grows and it's excluded from pickup choices. A blank segment after reacquisition means a new velocity fit needs more observations.
+- **Pick change** jumps to the first 500 ms estimate where the closer pair outranks the farther three. Straight-line payoff is an advisory comparison. No steering, route validation or automatic collection is connected.
+- The camera and map share a timestamp. The speed plot shows the whole recording, with later samples dimmed. The tracker never looks ahead to compute a prediction. The yellow dashed circle marks the leading group, cyan shows the selected motion and estimated error radius, and orange means prediction without a fresh observation.
+
+## Set up before powering the electronics
+
+1. Pick a dry, level patch within a closed area away from traffic. Put a ball stop behind the far marks. Keep the robot stationary and disabled. Don’t span a garage threshold, slope change or two floor materials with one survey.
+2. Mount the webcam rigidly, facing forward. Use the same lens, focus, tilt and 1280 × 720 mode throughout. Lock focus if available. If the picture shifts or the mount moves, start a fresh survey. The webcam plane and the OAK stereo calibration are separate.
+3. Mark the midpoint between the four swerve modules on the ground as (0,0). Measure from there. X goes forward and Y goes to the robot's left as it faces the lane. Put the **center of one ball** over each tape cross. Nothing needs to sit under the bumper.
+4. Put a second camera or phone high and still, seeing all marks even during a webcam occlusion. Aim for 60 FPS or higher. Film a ball on the same measured marks for an independent ball-center reference. A ground-only homography on a low, angled phone can bias the center by parallax.
+5. Record the whole setup, camera placement and measurements. Write down the lighting, surface, lens height and pitch. Keep faces and addresses out of portfolio footage.
+
+| Forward from robot center | Left offsets in order | Purpose |
+|---|---|---|
+| 1.00 m | +0.60, −0.60 m | Fit 1–2 |
+| 2.00 m | +0.95, −0.95 m | Fit 3–4 |
+| 3.00 m | +0.95, −0.95 m | Fit 5–6 |
+| 1.35 m | 0 m | Check 7 |
+| 2.25 m | +0.45 m | Check 8 |
+| 2.65 m | −0.45 m | Check 9 |
+
+The default tape footprint spans 1.9 m across and reaches 3 m ahead of the robot center. Leave room around it. If the near corners are cropped, shrink the offsets and supply `grid --marks marks.json` with the actual ordered list of [x,y] pairs in meters. Keep the final three inside the other marks. Never move the ball to a different spot while submitting the original numbers.
+
+## Prepare the Jetson when it's available
+
+Use the existing private V8 installation and its TensorRT engine. This separate tool never edits the boot services. It requests one USB color camera explicitly. The existing OAK service remains configured for the OAK. If the webcam is busy or the GPU cannot fit another engine, stop the experiment and check ownership and resources.
+
+On the Mac, from Custom-Vision, the following builds a source-only transfer file. Use a new filename on subsequent runs. Transfer it to a fresh folder under the Jetson user's home directory.
+
+```sh
+.venv/bin/python scripts/package_driveway.py build/1086-inspector.tar.gz
+```
+
+On the Jetson, after transferring the file to the home folder, run
+
+```sh
+cd "$HOME"
+tar -xzf 1086-inspector.tar.gz
+tool="$HOME/1086-inspector/deploy/jetson/driveway.sh"
+ls -l /dev/v4l/by-id/
+df -h "$HOME"
+```
+
+Set `cam` to the exact by-ID video-index0 path for the intended webcam. Set `day` to a new private folder. The launcher changes directories, so use absolute paths for inputs and outputs. The first command below checks the image without calibration. Add an SSH local port forward for 16806 if viewing from the Mac. The page is loopback-only. Use another port if the demo is still running.
+
+```sh
+cam=/dev/v4l/by-id/REPLACE-WITH-WEBCAM-video-index0
+day="$HOME/driveway/day01"
+"$tool" record --stationary --camera "$cam" --seconds 15 --out "$day/check" --port 16806
+"$tool" replay "$day/check"
+```
+
+Ctrl+C stops replay. Check the full frame, FUEL boxes and brightness. A blank map is correct before surveying. If USB disconnects, the mode changes, the queue fills or space falls below 512 MiB, the run stops. Check free space again using the actual size of the check clip. Keep plenty of space for 180 s of video and the existing vision services.
+
+```sh
+"$tool" grid --camera "$cam" --out "$day/plane.json"
+"$tool" record --stationary --camera "$cam" --plane "$day/plane.json" --series --out "$day/rolls"
+"$tool" replay "$day/rolls/01-dev"
+```
+
+At each survey prompt, place one ball and step away. Enter takes 12 V8 samples. An unstable or clipped box retries the mark. Required check RMS is at most 8 cm and no fit or check error may exceed 12 cm. A wrong camera, reversed axes or degenerate layout stops calibration. The plane only supports individual, fully visible ground balls inside the fit area. A stacked ball, an airborne ball or an unresolved merged box can still produce a bad estimate. Recheck one known distance before collecting data.
+
+## The 18 clips
+
+Press Enter at each prompt. Each recording lasts about 10 s. Start the reference video first. Use a common visible cue such as a flashing light in both views at the start and end. Leave about two seconds before and after the action. Keep the phone recording during webcam misses. Don't hide either camera with your hands.
+
+| Development | Reserved check | Scene |
+|---|---|---|
+| 01–02 | 13 | Still balls at measured near, middle and far marks |
+| 03–04 | 14 | Roll left to right |
+| 05–06 | 15 | Roll right to left |
+| 07–08 | 16 | Diagonal roll that slows to a stop |
+| 09–10 | 17 | Briefly pass behind a panel blocking only the webcam |
+| 11–12 | 18 | Separate single and cluster, change their spacing |
+
+Save every attempt and label retries separately. Check 01–12 first. Freeze settings and the evaluation plan before reviewing 13–18. Repeat on another day for stronger evidence. For an individual retry use the record command without `--series`, with a fresh output path. For tomorrow's first session there's no reason to drive the base.
+
+## Files and timing
+
+| File | Contents |
+|---|---|
+| manifest.json | Source, camera ID, mode, resolution, UTC start, survey, drag prior and optional capture delay |
+| frames.mjpg | Concatenated unannotated JPEGs, one per processed frame |
+| frames.jsonl | Zero-based frame, byte offset, length, host read time in µs, individual boxes, NT clock and received valid drive rows, cumulative camera skips |
+| complete.json | Final count after clean close. Missing indicates an interrupted attempt |
+
+Keep private recordings, calibrations, images and detector binaries outside Git. The video index is authoritative. The requested 30 FPS can vary. Never infer time from frame count. The live preview samples recent frames and drops stale displays. The replay loads the small index and fetches each corresponding JPEG on demand.
+
+Optional `--team 1086` subscribes to `/WorldModel/DriveV1`. It publishes nothing. Disabled robots may have zero drive rows. A stationary recording assumes a fixed base, and available motion samples can invalidate it. A later `--moving --team 1086` recording only computes metric tracks on replay when supplied a measured `--delay-ms` at capture. The recorder uses the NT server clock with the kitbot's FPGA time convention. A moving replay needs two consecutive same-epoch odometry rows bracketing the corrected capture time. A gap, reset, missing clock, simulation flag or missing delay suppresses tracking where the pose is unavailable. A user-supplied delay alone cannot validate synchronization. Measure it on the mounted system before moving experiments.
+
+## Score the camera with independent reference video
+
+Mark the ball center from the phone at the forecast origin plus the selected horizon. Align both cue times and report any residual timing error. Use the webcam JSONL to calculate the origin as (us − first_us) / 1,000,000. Use the one-based Inspector frame number. Write a CSV with one row per preselected time, physical ball and horizon. The example is illustrative.
+
+```csv
+frame,forecast_origin_s,ball,track_id,horizon_ms,future_x_m,future_y_m
+29,1.120,A,1,160,1.98,-0.10
+30,1.160,A,,160,1.99,-0.06
+31,1.200,A,wrong,160,2.00,-0.02
+```
+
+Use the numeric portion of the matched track ID, blank for a miss, or `wrong` for an identity swap. Include failures. Score 160 ms first and also try 320, 500 and 1000 ms. Use the same rows for each method.
+
+```sh
+"$tool" score "$day/rolls/01-dev" "$day/01-reference.csv"
+```
+
+The scorer reports requested, missing, incorrect, hidden and scored counts, plus mean, median and p95 error in centimeters for last observed position, short constant velocity and the slowing model. Check crowded scenes separately for count and grouping errors. For the portfolio, pair the physical setup with one real miss, the prediction, its measured error and what you changed. Label synthetic replays clearly. No driveway performance has been measured yet.

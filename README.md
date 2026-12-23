@@ -1,5 +1,7 @@
 # Team 1086 Custom Vision
 
+[World Model Inspector and color camera driveway guide](docs/DRIVEWAY.md) · [Build a private Jetson add-on](scripts/package_driveway.py)
+
 **[OAK-D S2 fixed focus on the kitbot](docs/OAK-D-S2.md)** · [V8 camera profile](config/v8-oak-d-s2.yaml) · [Check a known distance](deploy/jetson/check-oak-s2.sh)
 
 The private Jetson setup now reads color and aligned depth from the S2. The camera computes stereo depth. V8 detects FUEL and robots on the Jetson. Start with camera-only results and measure the mount and timing before using robot coordinates. The existing public SD releases below predate this update.

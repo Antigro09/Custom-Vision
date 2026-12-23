@@ -1,0 +1,399 @@
+"""Opt-in sibling package required for the experimental recorder only."""
+
+import io
+import math
+import socket
+import sys
+import time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+import cv2
+import numpy as np
+import pytest
+
+sibling = Path(__file__).resolve().parents[2] / "FRC-World-Model"
+if (sibling / "frc_world_model/fuel_motion.py").is_file():
+    sys.path.insert(0, str(sibling))
+pytest.importorskip("frc_world_model.fuel_motion")
+from custom_vision.driveway import __main__ as cli
+from custom_vision.driveway.demo import demo, project
+from custom_vision.driveway.geometry import Plane, Scene, center
+from custom_vision.driveway.score import score
+from custom_vision.driveway.session import Recorder, html, replay, serve
+from custom_vision.driveway.telemetry import TOPIC, Link, PoseIndex, valid
+
+
+def survey():
+    return {
+        "format": "fuel-plane-1",
+        "device": "cam",
+        "size": [1280, 720],
+        "points": [[*project(x, y), x, y] for x, y in cli.MARKS],
+    }
+
+
+def hit(x=2, y=0.25):
+    u, v = project(x, y)
+    return {
+        "class_id": 0,
+        "label": "fuel",
+        "confidence": 0.9,
+        "bbox_xyxy": [u - 18, v - 18, u + 18, v + 18],
+    }
+
+
+def sample(i, t, a=0):
+    return [i, t + 2000, t, 1, 0, 1, 0, i * 0.02, 2, a, 1.0, 0, 0, 0, 0, 0, 1.0]
+
+
+def entry(rows=(), epoch=2):
+    return {
+        "link": "synced",
+        "server_us": 142000,
+        "epoch": epoch,
+        "rows": [{"epoch": epoch, "row": r} for r in rows],
+    }
+
+
+def test_geometry_and_ego_motion():
+    plane = Plane(survey(), "cam")
+    assert plane.rms < 0.001
+    assert not plane.hit(0, hit(4.2))
+    assert not center(dict(hit(), ball_count=2))
+    assert not center(dict(hit(), label="robot"))
+    assert not center(dict(hit(), temporal_recovery=True))
+    assert not center(dict(hit(), bbox_xyxy=[0, 10, 20, 30]))
+    scene = Scene(plane)
+    for i in range(14):
+        f = scene.update(
+            0.04 * i, [hit(2 - i * 0.03, 0.25)], (0, i * 0.03, math.pi / 2)
+        )
+    (t,) = f["tracks"]
+    assert (t["x"], t["y"], t["vx"], t["vy"]) == pytest.approx(
+        (-0.25, 2, 0, 0), abs=0.0001
+    )
+    assert scene.update(0.58, [hit()], None)["reason"]
+    assert scene.update(0.61, [hit()])["tracks"][0]["id"] != t["id"]
+    assert Scene(None).update(1, [hit()])["tracks"] == []
+
+
+def test_survey_rejects_wrong_mode_or_axis_and_bad_check():
+    with pytest.raises(ValueError):
+        Plane(survey(), "other")
+    for field, value in [("size", [640, 360]), ("points", survey()["points"][:8])]:
+        with pytest.raises(ValueError):
+            Plane({**survey(), field: value}, "cam")
+    data = survey()
+    data["points"][-1][2] += 0.25
+    with pytest.raises(ValueError, match="error"):
+        Plane(data, "cam")
+    data = survey()
+    for mark in data["points"]:
+        mark[3] *= -1
+    with pytest.raises(ValueError, match="axes"):
+        Plane(data, "cam")
+
+
+def test_survey_needs_stable_samples():
+    read = lambda: (None, None, [hit()], 0)
+    assert cli.sample(read) == pytest.approx(project(2, 0.25))
+    assert cli.sample(lambda: (None, None, [hit(), hit()], 0)) is None
+    source = iter([hit()] * 11 + [hit(1.5)])
+    assert cli.sample(lambda: (None, None, [next(source)], 0)) is None
+
+
+def test_epoch_clock_and_wrap():
+    a = sample(1, 100000, 3.1)
+    b = sample(2, 120000, -3.1)
+    event = entry([a, b])
+    poses = PoseIndex([{"telemetry": event}])
+    assert poses.lookup(event, 32) == pytest.approx((0.03, 2, math.pi))
+    for ms in [None, 0, 100]:
+        assert poses.lookup(event, ms) is None
+    assert poses.lookup(entry(epoch=3), 32) is None
+    for i, v in [(0, 3), (3, 2), (4, 1), (5, 0), (6, 1), (16, 0)]:
+        bad = b.copy()
+        bad[i] = v
+        assert PoseIndex([{"telemetry": entry([a, bad])}]).lookup(event, 32) is None
+    assert not valid([1] * 16)
+    assert Link().read(1)["link"] == "off"
+
+
+def test_networktables_loopback(tmp_path):
+    ntcore = pytest.importorskip("ntcore")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = ntcore.NetworkTableInstance.create()
+    client = ntcore.NetworkTableInstance.create()
+    server.startServer(str(tmp_path / "test.json"), "127.0.0.1", 0, port)
+    client.setServer("127.0.0.1", port)
+    client.startClient4("inspector-loopback")
+    pub = server.getDoubleArrayTopic(TOPIC).publish()
+    link = Link(instance=client)
+    try:
+        end = time.monotonic() + 4
+        i = 0
+        while time.monotonic() < end:
+            i += 1
+            pub.set(sample(i, ntcore._now()))
+            server.flush()
+            time.sleep(0.02)
+            tel = link.read(time.monotonic_ns() // 1000)
+            if tel["rows"] and tel["link"] == "synced":
+                assert tel["rows"][0]["row"][5:7] == [1, 0]
+                break
+        else:
+            pytest.fail(str(tel))
+    finally:
+        link.close()
+        pub.close()
+        client.stopClient()
+        server.stopServer()
+        for inst in [client, server]:
+            ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_record_and_replay_http(tmp_path):
+    path = tmp_path / "private"
+    rec = Recorder(path, "cam", Plane(survey(), "cam"), stationary=True)
+    try:
+        for i, us in enumerate([100, 40100, 76100, 125100]):
+            rec.add(
+                np.full((720, 1280, 3), i * 50, np.uint8), us, [hit()], Link().read(us)
+            )
+        with pytest.raises(RuntimeError, match="Motion"):
+            rec.add(
+                np.zeros((720, 1280, 3)), 140000, [hit()], entry([sample(1, 120000)])
+            )
+    finally:
+        rec.close()
+    data, jpeg = replay(path)
+    assert data["frames"][-1]["t"] == 0.125
+    assert data["frames"][-1]["tracks"][0]["samples"] == 4
+    assert not data["incomplete"]
+    assert "test\\u003c/script>" in html({"title": "test</script>"})
+    server = serve(data, 0, jpeg, rec)
+    url = "http://127.0.0.1:" + str(server.server_port)
+    try:
+        assert b"World Model Inspector" in urlopen(url).read()
+        buf = urlopen(url + "/frame/2").read()
+        assert abs(cv2.imdecode(np.frombuffer(buf, np.uint8), 1).mean() - 100) < 2
+        for route in ["/frame/4", "/frame/-1", "/../manifest.json"]:
+            with pytest.raises(HTTPError):
+                urlopen(url + route)
+    finally:
+        server.shutdown()
+        server.server_close()
+    with pytest.raises(FileExistsError):
+        Recorder(path, "cam")
+    (path / "frames.mjpg").write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="Incomplete"):
+        replay(path)
+
+
+def test_disconnect_keeps_partial_pixels_only(tmp_path, monkeypatch):
+    rec = Recorder(tmp_path / "broken", "cam")
+    im = np.zeros((720, 1280, 3), np.uint8)
+    try:
+        rec.add(im, 300, [hit()], entry())
+        for frame, ts in [(im, 300), (im[:4], 400)]:
+            with pytest.raises(ValueError):
+                rec.add(frame, ts, [hit()], entry())
+    finally:
+        rec.close(False)
+    data, _ = replay(rec.path)
+    assert data["incomplete"] and not data["frames"][0]["tracks"]
+    rec = Recorder(tmp_path / "low", "cam")
+    monkeypatch.setattr("shutil.disk_usage", lambda path: type("D", (), {"free": 256}))
+    rec.add(im, 1, [], entry())
+    with pytest.raises(RuntimeError, match="512"):
+        rec.close()
+    assert not (rec.path / "complete.json").exists()
+
+
+def test_demo_gap_and_choice_change():
+    frames = demo()["frames"]
+    assert len(frames) == 161
+    assert len(frames[28]["choices"]["0.5"][0]["ids"]) == 3
+    assert len(frames[-1]["choices"]["0.5"][0]["ids"]) == 2
+    assert sum(t["age"] > 0 for f in frames for t in f["tracks"]) == 6
+    assert all(1 not in c["ids"] for c in frames[42]["choices"]["0.5"])
+    assert frames[47]["tracks"][0]["id"] == 1
+
+
+def test_score_matches_only_independent_rows():
+    data = demo()
+    rows = (
+        "frame,forecast_origin_s,ball,track_id,horizon_ms,future_x_m,future_y_m\n"
+        "29,1.12,A,1,160,1.95,0\n30,1.16,A,wrong,160,1.96,0\n31,1.2,A,,160,1.97,0\n"
+    )
+    result = score(data, io.StringIO(rows))["160"]
+    assert result["scored"] == result["wrong_id"] == result["missing"] == 1
+    with pytest.raises(ValueError, match="Origin"):
+        score(data, io.StringIO(rows.replace("1.12", "1.19")))
+
+
+def test_real_command_path_with_mock_camera(tmp_path, monkeypatch):
+    import json
+    from contextlib import contextmanager
+
+    pointer = iter(range(200))
+    frame = np.zeros((720, 1280, 3), np.uint8)
+
+    @contextmanager
+    def camera(device):
+        yield lambda: (frame, 1000 + next(pointer) * 40000, [hit()], 0)
+
+    monkeypatch.setattr(cli, "camera", camera)
+    monkeypatch.setattr("builtins.input", lambda text: "")
+    path = tmp_path / "day"
+    plane = tmp_path / "survey.json"
+    plane.write_text(json.dumps(survey()))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "driveway",
+            "record",
+            "--camera",
+            "cam",
+            "--out",
+            str(path),
+            "--series",
+            "--stationary",
+            "--seconds",
+            ".11",
+            "--plane",
+            str(plane),
+        ],
+    )
+    cli.main()
+    assert len(list(path.glob("*-dev/complete.json"))) == 12
+    assert len(list(path.glob("*-test/complete.json"))) == 6
+    last, _ = replay(path / "18-test")
+    assert len(last["frames"]) == 4 and last["frames"][-1]["tracks"]
+
+
+def test_moving_record_indices_and_missing_pose(tmp_path):
+    path = tmp_path / "motion"
+    rec = Recorder(path, "cam", Plane(survey(), "cam"), delay_ms=32)
+    try:
+        for i in range(4):
+            row = entry([sample(i + 1, 100000 + 20000 * i)])
+            row["server_us"] = 142000 + i * 20000
+            rec.add(
+                np.zeros((720, 1280, 3), np.uint8),
+                1000000 + 20000 * i,
+                [hit(2 - 0.02 * i)],
+                row,
+            )
+    finally:
+        rec.close()
+    data, _ = replay(path)
+    assert data["frames"][0]["pose"] == pytest.approx([0.03, 2, 0])
+    assert data["frames"][-1]["tracks"] == []
+    assert data["frames"][2]["tracks"][0]["x"] == pytest.approx(2.03, abs=0.001)
+
+
+def test_inspector_browser(tmp_path):
+    """Actual JS and CSS, with a synthetic input. No network or existing Chrome profile."""
+    import os
+    import shutil
+    import subprocess
+
+    browser = (
+        os.environ.get("INSPECTOR_CHROME")
+        or shutil.which("chromium")
+        or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    )
+    if not Path(browser).is_file():
+        pytest.skip("No local Chrome")
+    probe = """<script>
+    const check=(test,msg)=>{if(!test)throw Error(msg)};
+    try {
+      check(document.body.scrollWidth<=innerWidth,"horizontal overflow");
+      check($("ranks").children[1].textContent.includes("3 balls"),"wrong winner");
+      $("jump").click();check($("state").textContent==="PREDICTED ONLY","gap");
+      $("horizons").children[0].click();check($("when").textContent==="+160 ms","horizon");
+      $("next").click();check(pos===41,"step");
+      $("switch").click();check($("ranks").children[1].textContent.includes("2 balls"),"pick change");
+      $("ranks").children[2].click();check(track(frames[pos]),"selection");
+      $("seek").value=28;$("seek").dispatchEvent(new Event("input"));check(pos===28,"seek");
+      $("play").click();check(playing,"play");$("play").click();check(!playing,"pause");
+      document.body.textContent="PASS_"+innerWidth;
+    }catch(e){document.body.textContent="FAIL_"+e.message}
+    </script>"""
+    from html import escape
+
+    page = escape(html(demo()).replace("</body>", probe + "</body>"), quote=True)
+    outer = tmp_path / "outer.html"
+    outer.write_text(f"""<iframe srcdoc="{page}" width="390" height="844"></iframe>
+    <iframe srcdoc="{page}" width="1320" height="858"></iframe>
+    <script>window.onload=()=>document.body.textContent=Array.from(document.querySelectorAll("iframe")).map(f=>f.contentDocument.body.textContent.trim().slice(0,28)).join("|")</script>""")
+    output = subprocess.run(
+        [
+            browser,
+            "--headless",
+            "--disable-background-networking",
+            "--no-first-run",
+            "--user-data-dir=" + str(tmp_path / "chrome"),
+            "--dump-dom",
+            outer.as_uri(),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=25,
+    )
+    assert "PASS_390|PASS_1320" in output.stdout
+
+
+def test_capture_path_including_grid_without_hardware(monkeypatch, tmp_path):
+    import argparse
+    import json
+
+    from custom_vision import app
+
+    calls = []
+
+    class MockCamera:
+        dropped_frames = 0
+        last_capture_monotonic = 1.0
+
+        def read(self):
+            self.last_capture_monotonic += 0.04
+            return True, np.zeros((720, 1280, 3), np.uint8)
+
+        def release(self):
+            calls.append("released")
+
+    class MockDetector:
+        def __init__(self, pipeline, config):
+            assert not config["networktables"]["enabled"]
+            assert not pipeline["settings"]["group_fuel"]
+            assert pipeline["settings"]["cuda_preprocess"]
+            assert pipeline["camera"]["source"] == "/dev/v4l/by-id/test-camera"
+            self.n = -5
+
+        def process(self, frame, captured):
+            i = max(0, self.n // 12)
+            self.n += 1
+            return [hit(*cli.MARKS[i])]
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(app, "make_detector", MockDetector)
+    monkeypatch.setattr(app, "open_camera", lambda cfg: MockCamera())
+    monkeypatch.setattr(Path, "is_char_device", lambda self: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    args = argparse.Namespace(
+        camera="/dev/v4l/by-id/test-camera", marks=None, out=tmp_path / "plane.json"
+    )
+    with cli.camera(args.camera) as read:
+        cli.grid(args, read)
+    assert calls == ["released", "closed"]
+    assert Plane(json.loads(args.out.read_text()), args.camera).rms < 0.001

@@ -24,4 +24,4 @@ include = ["custom_vision*"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-custom_vision = ["static/*"]
+custom_vision = ["static/*", "driveway/*.html"]
