@@ -36,6 +36,8 @@ On the wider check, starting the tracker empty on each of 1,913 unrelated images
 
 ## Predicting when the ball stops
 
+The [release-aware follow-up](FUEL-FORECAST.md) compares this signed acceleration baseline with a revised forecast on the same tracks and shows where the change helped or hurt.
+
 Open `data/room-motion/acceleration/Inspector.html`. It uses the original one-ball detector stream so the forecast comparison is independent of detector choice. The replay opens at 1,000 ms. The orange square is the previous prediction, the cyan dot is the new prediction, the green cross is the later image measurement and the purple diamond is the estimated stop. The forward and left coordinates are meters from the surveyed robot center. **Next stop** finds a moving ball with a predicted stop. **Next pair** jumps to another scoreable example.
 
 The old tracker already switched between constant velocity and braking. The [signed estimator](https://github.com/Antigro09/FRC-World-Model/blob/main/docs/FUEL_MOTION.md#signed-acceleration-and-stopping-point-offline-experiment) fits acceleration along the direction of travel. Negative means slowing down, even when rolling to the left. It checks recent velocity and fit uncertainty, allows resistance to change with speed, and stops propagation at zero speed. Positive acceleration can continue at most one additional sample interval, capped at 50 ms. After that it uses the surface estimate. A blank acceleration or stop means there is insufficient support. No later measurement feeds the forecast.

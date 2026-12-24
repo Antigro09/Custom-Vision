@@ -346,7 +346,47 @@
       #metrics.motion {grid-template-columns: repeat(5, 1fr);gap: 5px}
       #metrics.motion b {font-size: clamp(15px, 1.45vw, 21px)}
       #metrics.motion > :last-child b, #stopKey, #nextStop {color: var(--stop)}
-      #nextStop {font-size: 12px}
+      #nextStop, #nextWorse {font-size: 12px}
+      #nextWorse {color: var(--miss)}
+      .review .controls {flex-wrap: wrap}
+      .review .controls button:disabled {opacity: 0.5;cursor: default}
+      #results #meanPast {
+        font-size: 13px;
+        padding: 7px 5px;
+        color: var(--ink);
+        border-block: 1px solid var(--edge);
+      }
+      .review #results #coverage {padding-block: 7px;line-height: 1.5}
+      .review #results #meanPast b {white-space: nowrap}
+      #frameScore {
+        font-size: 12px;
+        color: var(--ink);
+        line-height: 1.5;
+        padding: 6px 16px;
+        border-top: 1px solid var(--edge);
+      }
+      .review #hint {padding-bottom: 4px}
+      .review #results:not([hidden]) ~ #why {display: none}
+      .review .legend:has(#stopKey) {gap: 4px 9px}
+      @media (min-width: 781px) {
+        .review .viewport {height: clamp(235px, min(30vw, calc(100vh - 605px)), 492px)}
+        .review #frameScore {min-height: 49px}
+        .review #hint {min-height: 40px}
+        .review #coverage {min-height: 43px}
+      }
+      @media (min-width: 781px) and (max-height: 830px) {
+        .review .viewport {height: clamp(213px, calc(100vh - 516px), 320px)}
+        .review #chart {height: 65px}
+        .review .controls {gap: 6px}
+      }
+      @media (min-width: 781px) and (max-width: 1120px) {
+        .review .line #info {display: none}
+      }
+      @media (max-width: 430px) {
+        #results:has(#meanPast) {padding-inline: 5px}
+        #results:has(#meanPast) button {font-size: 11px}
+        #results:has(#meanPast) > div {font-size: 10px}
+      }
       .legend:has(#stopKey:not([hidden])) {flex-wrap: wrap;gap: 5px 10px;padding-block: 5px}
       @media (max-width: 1090px) {
         #metrics.motion small {font-size: 10px;letter-spacing: 0}
@@ -742,6 +782,7 @@
             aria-label="Speed history in meters per second"
           ></canvas>
           <div id="hint"></div>
+          <p id="frameScore" hidden></p>
         </section>
         <section>
           <div class="bar">
@@ -786,6 +827,7 @@
           <option value="2">2×</option>
         </select>
         <button id="paired" hidden>Next pair</button>
+        <button id="nextWorse" hidden title="Jump to a pair where Revised misses by over 0.1 cm more than Current">Next worse</button>
         <button id="nextStop" hidden title="Jump to the next predicted stop while the ball is moving">Next stop</button>
         <button id="difference" hidden title="Jump to the next scored frame where the two assisted detectors matched different numbers of balls">Next difference</button>
         <button id="recovery" hidden title="Jump to the next frame with a camera box recovered by Track assist">Next recovery</button>
@@ -818,8 +860,11 @@
       let frames = clip.frames;
       const accelComparison = !!(clip.acceleration && clip.comparison),
         motionEstimates = accelComparison || !!clip.motionEstimates,
-        [priorName, newName] = accelComparison ? ["Prior", "Accel"] : ["Old", "New"];
+        motionReview = !!(clip.motionReview && accelComparison),
+        [priorName, newName] = motionReview ? ["Current", "Revised"] : accelComparison ? ["Prior", "Accel"] : ["Old", "New"];
       $("metrics").classList.toggle("motion", motionEstimates);
+      document.querySelector("main").classList.toggle("review", motionReview);
+      $("frameScore").hidden = !motionReview;
       $("stopKey").hidden = !motionEstimates;
       const ice = "#57dbe3",
         sun = "#ffcf53",
@@ -830,7 +875,7 @@
         mono = "ui-monospace,Menlo,monospace",
         hs = [0.16, 0.32, 0.5, 1];
       let pos = clip.start || 0,
-        selected = 1,
+        selected = motionReview ? clip.startTrack : 1,
         h = 2,
         playing = false,
         lastTick = 0,
@@ -851,6 +896,22 @@
       };
       const hasStop = t => motionEstimates && Number.isFinite(t?.stop_time) &&
         t.stop_time >= 0 && t.stop_xy?.length === 2 && t.stop_xy.every(Number.isFinite);
+      // Legacy exports have a single comparison on the frame. Crossing clips
+      // score each track independently, even when only one has a later match.
+      const comparisonAt = (f, t = track(f)) =>
+        motionReview ? t?.comparison?.[h] : f?.comparison?.[h];
+      const scored = p => p?.errors?.length === 2 && p.errors.every(Number.isFinite);
+      const segment = f => f.segment ?? f.passNumber;
+      // An ID can be reused across excerpts. Limit the speed plot and its
+      // click target to this uninterrupted segment, keeping the scrubber global.
+      function chartRange() {
+        if (!motionReview) return [0, frames.length - 1];
+        let first = pos, last = pos;
+        const key = segment(frames[pos]);
+        while (first > 0 && segment(frames[first - 1]) === key) first--;
+        while (last + 1 < frames.length && segment(frames[last + 1]) === key) last++;
+        return [first, last];
+      }
       function canvas(key) {
         const el = $(key),
           w = el.clientWidth,
@@ -1097,8 +1158,8 @@
             label(c, -i / 2 + " m", x, b - 10, "#8298ac", 10);
         }
         let groupCenter;
-        const best = clip.passes && !$("passes").hidden ? null :
-          f.choices[h === 3 ? "1.0" : String(hs[h])]?.[0];
+        const best = (clip.passes && !$("passes").hidden) || (motionReview && !$("results").hidden) ? null :
+          f.choices?.[h === 3 ? "1.0" : String(hs[h])]?.[0];
         if (best) {
           const p = best.ids
             .map((i) => f.tracks.find((t) => t.id === i).future[h])
@@ -1137,9 +1198,10 @@
             [u, v] = pt(fx, fy);
           mapPoints.push([x, y, t.id]);
           const assisted = f.detections[t.index]?.assisted;
-          const color = t.age && !clip.comparison ? miss : assisted ? lime :
-            clip.passes && t.id !== selected ? sun : ice,
-            focus = t.id === selected;
+          const focus = t.id === selected;
+          const color = motionReview ? (focus ? ice : muted)
+            : t.age && !clip.comparison ? miss : assisted ? lime :
+              clip.passes && !focus ? sun : ice;
           if ((focus || speed(t) > 0.1) && (!clip.comparison || t.samples >= 3)) {
             c.beginPath();
             t.trail.forEach((p, i) =>
@@ -1149,9 +1211,27 @@
             c.lineWidth = 2;
             c.stroke();
             circle(c, u, v, Math.max(4, r * s), color + "20", color + "99");
-            c.setLineDash([5, 4]);
-            line(c, x, y, u, v, color, 2);
-            c.setLineDash([]);
+            if (motionReview && focus) {
+              // A wide dashed line stays legible beneath overlapping forecasts.
+              const path = (points, stroke, width) => {
+                c.beginPath();
+                c.moveTo(x, y);
+                for (const p of points) if (p) c.lineTo(...pt(...p));
+                c.strokeStyle = stroke;
+                c.lineWidth = width;
+                c.stroke();
+              };
+              if (comparisonAt(f, t)?.before) {
+                c.setLineDash([6, 4]);
+                path(t.comparison.slice(0, h + 1).map(p => p?.before), miss, 5);
+              }
+              c.setLineDash([]);
+              path(t.future.slice(0, h + 1).map(p => p.slice(1, 3)), ice, 2);
+            } else {
+              c.setLineDash([5, 4]);
+              line(c, x, y, u, v, color, 2);
+              c.setLineDash([]);
+            }
             circle(c, u, v, 3, color);
           }
           circle(
@@ -1209,7 +1289,7 @@
             label(c,"Stop outside map", w / 2, b - 23, stopColor);
           }
         }
-        const pair = f.comparison?.[h];
+        const pair = comparisonAt(f, chosen);
         if (pair?.before) {
           const [u,v] = pt(...pair.before);
           c.strokeStyle = miss;
@@ -1221,7 +1301,7 @@
           line(c,u-7,v,u+7,v,"#92efa7",2);
           line(c,u,v-7,u,v+7,"#92efa7",2);
           // Magnify centimeter differences around the later observation.
-          if (w >= 310 && pair.errors.every(e => e != null)) {
+          if (w >= 310 && chosen && pair.before && scored(pair)) {
             const size = Math.min(156, w * .34, b - 34),
               nearStop = stopPixel && stopPixel[0] > w - size - 20 && stopPixel[1] < size + 20,
               cx = nearStop ? 10 + size/2 : w - 10 - size/2, cy = 10 + size/2,
@@ -1250,9 +1330,11 @@
         const [c, w, b] = canvas("chart"),
           l = 47,
           r = w - 20;
-        const tmax = Math.max(0.1, end()),
-          tmin = clip.live ? frames[0].t : 0;
-        const tr = frames.map((f) => {
+        const [start, finish] = chartRange(),
+          tmin = clip.live || motionReview ? frames[start].t : 0,
+          tmax = Math.max(tmin + 0.01, frames[finish].t);
+        const history = motionReview ? frames.slice(start, finish + 1) : frames;
+        const tr = history.map((f) => {
             const t = track(f);
             return t?.samples >= 3 ? t : null;
           }),
@@ -1273,8 +1355,8 @@
         }
         tr.forEach((v, i) => {
           if (!v || !tr[i - 1]) return;
-          const x = X(frames[i].t),
-            x0 = X(frames[i - 1].t);
+          const x = X(history[i].t),
+            x0 = X(history[i - 1].t);
           if (v.age) {
             c.fillStyle = "#ff916e29";
             c.fillRect(x0, 4, x - x0, b - 22);
@@ -1285,13 +1367,14 @@
             Y(speed(tr[i - 1])),
             x,
             Y(speed(v)),
-            v.age ? miss : i <= pos ? ice : "#62798a",
+            v.age ? miss : start + i <= pos ? ice : "#62798a",
             2,
           );
         });
         const at = X(frames[pos].t);
         line(c, at, 4, at, b - 18, "#eefbff");
-        if (tr[pos]) circle(c, at, Y(speed(tr[pos])), 4, "white", ice, 1.5);
+        const current = tr[pos - start];
+        if (current) circle(c, at, Y(speed(current)), 4, "white", ice, 1.5);
       }
       function setupScores(keys) {
         $("scoreDialog").classList.toggle("multi", !!clip.combined);
@@ -1386,16 +1469,35 @@
         show("why", "Kept requires two sightings of the same ID on each side of overlap.");
       }
       function showComparison(f) {
-        const row = clip.comparison[h], point = f.comparison[h];
+        const row = clip.comparison[h], point = comparisonAt(f);
         const cm = (v) => v == null ? "—" : num(v,1) + " cm";
-        const frameError = priorName + " " + cm(point.errors[0]) + "  /  " + newName + " " + cm(point.errors[1]);
-        show("info","Frame error  ·  " + frameError);
+        const frameError = priorName + " " + cm(point?.errors?.[0]) + "  /  " + newName + " " + cm(point?.errors?.[1]);
+        const noScore = point?.target ? "No paired forecast" : "No measured endpoint";
+        const focus = motionReview && track(f) ? id(selected) + "  ·  " : "";
+        show("info", focus + (motionReview && !scored(point) ? noScore : "Frame error  ·  " + frameError));
         for (const [i,btn] of Array.from($("results").querySelectorAll("button")).entries())
           btn.setAttribute("aria-pressed",i===h);
-        show("coverage",row.old + " → " + row.new + " forecasts out of " + row.eligible +
-          " checks  ·  " + (accelComparison ? row.wins + " better, " + row.losses + " worse, " + row.ties + " tied" : newName + " closer on " + row.wins + " of " + row.paired + " pairs"));
-        if (!$("results").hidden) {
-          let detail = point.target ? "This frame  ·  " + frameError :
+        const count = motionReview && f.passNumber != null
+          ? row.paired + " paired forecasts"
+          : row.old + " → " + row.new + " forecasts out of " + row.eligible + " checks";
+        show("coverage", count + "  ·  " + (accelComparison ? row.wins + " better, " + row.losses + " worse, " + row.ties + " tied" : newName + " closer on " + row.wins + " of " + row.paired + " pairs"));
+        if (motionReview) {
+          $("paired").disabled = !row.paired;
+          $("nextWorse").hidden = !row.losses;
+          $("meanPast").innerHTML = "Mean overshoot at " + row.ms + " ms  ·  " +
+            "<b class='miss'>" + priorName + " " + cm(row.mean_past_cm?.[0]) + "</b>  →  " +
+            "<b class='ice'>" + newName + " " + cm(row.mean_past_cm?.[1]) + "</b>";
+          let detail = focus + (scored(point) ? row.ms + " ms error  ·  " + frameError :
+            noScore + (row.paired ? ". Use Next pair." : " at this horizon."));
+          if (scored(point) && point.overshoot?.length === 2 && point.overshoot.every(Number.isFinite))
+            detail += "  ·  Along travel " + point.overshoot.map(v => signed(v, 1)).join(" → ") + " cm (+ past)";
+          const stopReview = track(f)?.stop_review ?? f.stop_review;
+          if (stopReview?.errors)
+            detail += "  ·  Stop error " + priorName + " " + cm(stopReview.errors[0]) +
+              " → " + newName + " " + cm(stopReview.errors[1]);
+          show("frameScore", detail);
+        } else if (!$("results").hidden) {
+          let detail = point?.target ? "This frame  ·  " + frameError :
             "No scored future observation here. Use Next pair.";
           if (accelComparison && point.overshoot?.length === 2 && point.overshoot.every(Number.isFinite))
             detail = "Along travel  ·  Prior " + signed(point.overshoot[0], 1) + " cm  /  Accel " +
@@ -1408,16 +1510,19 @@
       function render() {
         const f = frames[pos];
         if (!f) return;
-        if (!track(f) && f.tracks.length) selected = f.tracks[0].id;
+        if (!track(f) && f.tracks.length) {
+          const best = motionReview && f.tracks.find(t => scored(comparisonAt(f, t)));
+          selected = (best || f.tracks[0]).id;
+        }
         const tr = track(f),
           dt = hs[h],
-          choices = f.choices[dt === 1 ? "1.0" : String(dt)] || [];
+          choices = f.choices?.[dt === 1 ? "1.0" : String(dt)] || [];
         show(
           "frame",
-          "Frame " +
-            String(pos + 1).padStart(3, "0") +
+          (motionReview && f.passNumber != null ? "Pass " + f.passNumber + "  ·  " : "") +
+            "Frame " + String((motionReview && f.sourceFrame) || pos + 1).padStart(3, "0") +
             "  ·  " +
-            num(f.t) +
+            num(motionReview ? f.sourceTime ?? f.t : f.t) +
             " s",
         );
         const fuel = f.detections.filter((d) => d.label === "fuel");
@@ -1482,7 +1587,7 @@
             "m/s",
           ) +
           (motionEstimates
-            ? metric("ACCEL", signed(tr?.acceleration), "m/s²")
+            ? metric(motionReview && tr?.phase ? "EST. ACCEL" : "ACCEL", signed(tr?.acceleration), "m/s²")
             : metric("DRAG", num(tr && tr.samples >= 3 ? tr.drag : null), "m/s²")) +
           metric(
             (motionEstimates ? "+" : "AT +") + Math.round(dt * 1000) + " ms",
@@ -1517,6 +1622,12 @@
             : f.reason || "Waiting for FUEL",
         );
         if (motionEstimates && tr) {
+          if (motionReview && tr.phase) {
+            const phase = {launch:"Likely push", release:"Likely release", short:"Short track"};
+            $("hint").textContent += "  ·  " + phase[tr.phase];
+            if (Number.isFinite(tr.prior_acceleration))
+              $("hint").textContent += "  ·  Accel " + signed(tr.prior_acceleration) + " → " + signed(tr.acceleration) + " m/s²";
+          }
           if (Number.isFinite(tr.acceleration_sigma))
             $("hint").textContent += "  ·  Accel σ " + num(tr.acceleration_sigma) + " m/s²";
           if (hasStop(tr))
@@ -1629,9 +1740,14 @@
         render();
       };
       $("map").onclick = (e) => {
-        const nearest = mapPoints.find(
-          ([x, y]) => Math.hypot(e.offsetX - x, e.offsetY - y) < 14,
-        );
+        let nearest, distance = 14;
+        for (const point of mapPoints) {
+          const d = Math.hypot(e.offsetX - point[0], e.offsetY - point[1]);
+          if (d < distance) {
+            nearest = point;
+            distance = d;
+          }
+        }
         if (nearest) {
           selected = nearest[2];
           render();
@@ -1699,20 +1815,28 @@
       if (clip.comparison) {
         $("forecastKey").innerHTML = '<b class="miss">□ ' + priorName + '</b> <b class="ice">● ' + newName + '</b>';
         $("radiusKey").innerHTML = '<b class="lime">+ Observed</b>';
-        show("note", accelComparison ?
+        show("note", motionReview ?
+          "Select a ball to compare paths. The green cross marks a later camera observation. The diamond shows the Revised stop estimate. Means use paired forecasts." :
+          accelComparison ?
           "Negative acceleration means slowing down. The diamond predicts a stop. The green cross marks a later camera observation." :
           "Stationary single ball. Means use shared forecasts only. Yellow outline gives the reference through the same calibration.");
         $("results").innerHTML = "<div><span>Ahead</span><span>" + priorName + " cm</span><span>" +
           newName + " cm</span><span>Pairs</span><span>Change</span></div>";
         clip.comparison.forEach((row, i) => {
           const btn = document.createElement("button");
-          const [a,b] = row.means, delta = a ? Math.round(100*(b/a-1)) : null;
+          const [a,b] = row.means, delta = a && Number.isFinite(b) ? Math.round(100*(b/a-1)) : null;
           btn.innerHTML = "<span>" + row.ms + " ms</span><span class='miss'>" + num(a,1)
              + "</span><span class='ice'>" + num(b,1) + "</span><span>" + row.paired +
              "</span><span>" + (delta == null ? "—" : (delta>0?"+":"")+delta+"%") + "</span>";
           btn.onclick = () => horizon(i);
           $("results").append(btn);
         });
+        if (motionReview) {
+          const past = document.createElement("p");
+          past.id = "meanPast";
+          past.title = "Mean distance past the observation along travel. Falling short counts as zero.";
+          $("results").append(past);
+        }
         const coverage = document.createElement("p");
         coverage.id = "coverage";
         $("results").append(coverage);
@@ -1726,13 +1850,41 @@
         $("toggleResults").hidden = false;
         $("toggleResults").onclick = () => {toggle();render()};
         $("paired").hidden = false;
-        $("paired").onclick = () => {
-          for (let d=1; d<=frames.length; d++) {
-            const k = (pos+d)%frames.length;
-            if (frames[k].comparison[h].errors.every(v=>v!=null)) return jump(k);
+        if (motionReview) {
+          $("paired").title = "Select the next track and frame with a measured endpoint for both forecasts.";
+          $("coverage").title = "Revised vs Current. Differences of 0.1 cm or less count as tied.";
+          function nextExample(accept) {
+            // Advance one track at a time so a pair on either ball is reachable.
+            const here = frames[pos].tracks;
+            const start = here.findIndex(t => t.id === selected) + 1;
+            for (let d = 0; d <= frames.length; d++) {
+              const k = (pos + d) % frames.length;
+              const candidates = d === 0 ? here.slice(start)
+                : d === frames.length ? here.slice(0, start) : frames[k].tracks;
+              const next = candidates.find(t => accept(comparisonAt(frames[k], t), t, frames[k]));
+              if (next) {
+                selected = next.id;
+                return jump(k);
+              }
+            }
           }
-        };
-        if (accelComparison) {
+          $("paired").onclick = () => nextExample(scored);
+          $("nextWorse").onclick = () =>
+            nextExample(p => scored(p) && p.errors[1] - p.errors[0] > 0.1);
+          const stopping = t => hasStop(t) && t.stop_time > 0 && speed(t) > 0.08;
+          const scoredStop = frames.some(f => f.stop_review?.errors);
+          $("nextStop").hidden = !frames.some(f => f.tracks.some(stopping));
+          $("nextStop").onclick = () => nextExample((p, t, f) =>
+            scoredStop ? !!f.stop_review?.errors : stopping(t));
+        } else {
+          $("paired").onclick = () => {
+            for (let d=1; d<=frames.length; d++) {
+              const k = (pos+d)%frames.length;
+              if (scored(comparisonAt(frames[k]))) return jump(k);
+            }
+          };
+        }
+        if (accelComparison && !motionReview) {
           const stops = frames.flatMap((f,i) =>
             f.tracks.some(t => hasStop(t) && t.stop_time > 0 && speed(t) > 0.08) ? [i] : []);
           $("nextStop").hidden = !stops.length;
@@ -1851,9 +2003,12 @@
         $("seek").max = frames.length - 1;
         $("seek").oninput = (e) => jump(Number(e.target.value));
         $("chart").onclick = (e) => {
-          const at = ((e.offsetX - 47) / (e.target.clientWidth - 67)) * end();
-          let i = frames.findIndex((f) => f.t >= at);
-          jump(i < 0 ? frames.length - 1 : i);
+          const [start, finish] = chartRange(),
+            lo = motionReview ? frames[start].t : 0,
+            at = lo + ((e.offsetX - 47) / (e.target.clientWidth - 67)) * (frames[finish].t - lo);
+          let i = start;
+          while (i < finish && frames[i].t < at) i++;
+          jump(i);
         };
         $("next").onclick = () => jump(pos + 1);
         $("prev").onclick = () => jump(pos - 1);
@@ -1864,6 +2019,17 @@
           selected = frames[gap].tracks.find((t) => t.age > 0).id;
           jump(gap);
         };
+        const starts = motionReview && frames.flatMap((f, i) =>
+          f.passNumber != null && (!i || f.passNumber !== frames[i - 1].passNumber) ? [i] : []);
+        if (motionReview && starts.length > 1) {
+          $("jump").hidden = false;
+          show("jump", "Next pass");
+          $("jump").onclick = () => {
+            const i = starts.find(k => k > pos) ?? starts[0];
+            selected = undefined;
+            jump(i);
+          };
+        }
         if (clip.passes) {
           $("jump").hidden = false;
           show("jump", "↻ This pass");

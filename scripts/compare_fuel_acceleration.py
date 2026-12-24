@@ -86,25 +86,31 @@ def error_statistics(pairs, along):
     }
 
 
-def crossing_error(frames, points, plane, horizon=1.0):
-    """Stress test only. Two straight-through paths with unambiguous endpoints."""
+def crossing_targets(frames, points, plane, horizon, *, through_only=True):
+    """Yield unambiguous later centers in this straight-through drill only.
+
+    The historical 1 s mask requires crossing the overlap. At short horizons,
+    also allow a target wholly on the same side. Never interpolate through it.
+    """
     times = [f["sourceTime"] for f in frames]
-    pairs, along = [], []
     for i, f in enumerate(frames):
         target = times[i] + horizon
         j = bisect_left(times, target)
         if (
-            f["offset"] > -2
+            abs(f["offset"]) < 2
             or not 0 < j < len(times)
-            or frames[j - 1]["offset"] < 2
             or times[j] - times[j - 1] > 0.08
         ):
+            continue
+        through = f["offset"] <= -2 and frames[j - 1]["offset"] >= 2
+        same = f["offset"] >= 2 or frames[j]["offset"] <= -2
+        if not through and (through_only or not same):
             continue
         ends = [points[k] for k in (i, j - 1, j)]
         if any(len(p) != 2 or p[1][0] - p[0][0] < 60 for p in ends):
             continue
         for lane, uv in enumerate(ends[0]):
-            after = [p[1 - lane] for p in ends[1:]]
+            after = [p[1 - lane if through else lane] for p in ends[1:]]
             if not all(plane.contains(p) for p in [uv, *after]):
                 continue
             a, b = (plane.project(*p) for p in after)
@@ -124,14 +130,22 @@ def crossing_error(frames, points, plane, horizon=1.0):
             v = tr["prior_velocity"]
             if tr["samples"] < 3 or math.hypot(*v) < 0.2:
                 continue
-            h = HORIZONS.index(horizon)
-            preds = [tr["prior_future"][h][1:3], tr["future"][h][1:3]]
-            pairs.append([100 * math.dist(p, q) for p in preds])
-            along.append([along_track(v, q, p) for p in preds])
+            yield f, tr, q
+
+
+def crossing_error(frames, points, plane, horizon=1.0):
+    """Stress test only. Two straight-through paths with unambiguous endpoints."""
+    pairs, along = [], []
+    for _, tr, q in crossing_targets(frames, points, plane, horizon):
+        v = tr["prior_velocity"]
+        h = HORIZONS.index(horizon)
+        preds = [tr["prior_future"][h][1:3], tr["future"][h][1:3]]
+        pairs.append([100 * math.dist(p, q) for p in preds])
+        along.append([along_track(v, q, p) for p in preds])
     return pairs, along
 
 
-def final_stop(frames, points, before):
+def final_stop(frames, points, before, *, prior_stops=None):
     """Retrospective reference only. Require a visible, settled final second."""
     times = [f["t"] for f in frames]
     j = bisect_left(times, times[-1] - 1.0)
@@ -180,8 +194,13 @@ def final_stop(frames, points, before):
         speed = math.hypot(vx, vy)
         if speed < 0.2 or old["drag"] <= 0:
             continue
-        half = speed / (2 * old["drag"])
-        prior = [old["x"] + vx * half, old["y"] + vy * half]
+        if prior_stops is None:
+            half = speed / (2 * old["drag"])
+            prior = [old["x"] + vx * half, old["y"] + vy * half]
+        else:
+            prior = prior_stops[i]
+            if prior is None:
+                continue
         current = tracks[0]["stop_xy"]
         pair = [100 * math.dist(pos, target) for pos in (prior, current)]
         frames[i]["stop_review"] = {"target": target, "errors": pair}
