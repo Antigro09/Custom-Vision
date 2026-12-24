@@ -204,7 +204,7 @@ def test_opening_clip_is_disjoint_and_unknown_labels_never_count_as_empty(
 
     def detect(i):
         seen.append(i)
-        return {"v8": [ball(220)], "candidate": []}, []
+        return {"v8": [ball(220)], "candidate": []}, {"v8": [], "candidate": []}
 
     with pytest.raises(ValueError, match="overlap"):
         assist_scores.score_lead(labels, detect, data, None, 1)
@@ -215,3 +215,126 @@ def test_opening_clip_is_disjoint_and_unknown_labels_never_count_as_empty(
     assert result["scores"]["temporal"]["frames"] == 1
     assert result["scores"]["temporal"]["fp"] == 1
     assert not result["scores"]["candidate"]["fp"]
+
+
+def test_motion_confirmation_resets_on_gap_ambiguous_or_recovered_and_never_replaces_v8():
+    from custom_vision.driveway.assist import MotionConfirmation
+
+    gate = MotionConfirmation()
+    d = {**ball(240), "assist_id": 19}
+
+    def check(t, proposal=d, occupied=()):
+        return gate.update(
+            t, {"v8": [], "temporal": list(occupied), "combined": [proposal]}
+        )
+
+    assert check(0) == check(0.05) == []
+    assert check(0.10, {**d, "assisted": True}) == []
+    assert check(0.15) == check(0.20) == []
+    assert check(0.25, {**d, "ambiguous": True}) == []
+    assert check(0.30) == check(0.35) == []
+    assert check(0.54) == check(0.59) == []
+    assert check(0.64, occupied=[ball(241)]) == []
+    assert check(0.69, occupied=[{**ball(242), "label": "robot", "class_id": 1}]) == []
+    (accepted,) = check(0.74)
+    assert accepted["motion_confirmed"]
+    assert "assist_id" not in accepted
+    assert "motion_confirmed" not in d
+    with pytest.raises(ValueError):
+        check(0.74)
+
+
+def test_side_by_side_boxes_record_losses_even_when_totals_tie():
+    world()
+    from scripts.assist_scores import score_boxes
+
+    truth = [ball(x)["bbox_xyxy"] for x in [200, 300]]
+    stats = {k: Counter() for k in ("temporal", "combined", "confirmed")}
+    hits = {
+        "temporal": [ball(200)],
+        "combined": [ball(300)],
+        "confirmed": [ball(200), ball(300)],
+    }
+    assert score_boxes(stats, truth, hits) == {
+        "temporal": 1,
+        "combined": 1,
+        "confirmed": 2,
+    }
+    assert (stats["combined"]["gained"], stats["combined"]["lost"]) == (1, 1)
+    assert (stats["confirmed"]["gained"], stats["confirmed"]["lost"]) == (1, 0)
+
+
+def test_separate_control_checks_every_window_and_requires_contiguous_timestamps(
+    tmp_path,
+):
+    world()
+    import json
+
+    from scripts.assist_scores import score_extra
+
+    file = tmp_path / "extra.json"
+    for indices in ([5], [21], [57], [91], [65, 67], [150]):
+        file.write_text(json.dumps({str(i): [] for i in indices}))
+        with pytest.raises(ValueError):
+            score_extra(
+                file,
+                None,
+                {"frames": [None] * 150},
+                None,
+                [{"mark": 40}, {"mark": 110}],
+                10,
+            )
+
+
+def test_signed_errors_keep_short_and_past_separate():
+    world()
+    pytest.importorskip("frc_world_model.fuel_acceleration")
+    from scripts.compare_fuel_acceleration import along_track, error_statistics
+
+    assert along_track((-2, 0), (1, 5), (0.75, 0)) == 25
+    assert along_track((0, 1), (1, 5), (10, 4.5)) == -50
+    assert along_track((0, 0), (0, 0), (1, 0)) is None
+    stats = error_statistics([[5, 4], [2, 2 + 1e-10], [1, 3]], [[4, 3], [-3, 2]])
+    assert stats["mean_past_cm"] == [2, 2.5]
+    assert stats["signed_cm"] == [0.5, 2.5]
+    assert stats["ties"] == stats["wins"] == stats["losses"] == 1
+    assert error_statistics([], [])["means"] == []
+
+
+def test_confirmation_cannot_nominate_a_pickup_or_start_a_map_track():
+    world()
+    from frc_world_model.fuel_motion import Hit
+
+    from custom_vision.driveway.assisted_scene import AssistedScene
+
+    class Survey:
+        outline = ()
+
+        def observation(self, i, uv):
+            return Hit(1, 0, 0.02, i)
+
+    scene = AssistedScene(Survey())
+    for i in range(4):
+        state = scene.update(0.05 * i, [{**ball(350), "motion_confirmed": True}], [])
+        assert not state["tracks"]
+        assert not any(state["choices"].values())
+    for i in range(4, 8):
+        state = scene.update(0.05 * i, [ball(350)], [])
+    assert state["choices"]["0.5"]
+    state = scene.update(0.4, [{**ball(350), "motion_confirmed": True}], [])
+    assert state["tracks"] and not any(state["choices"].values())
+
+
+def test_final_stop_is_retrospective_only_and_needs_an_observed_end():
+    world()
+    pytest.importorskip("frc_world_model.fuel_acceleration")
+    from scripts.compare_fuel_acceleration import final_stop
+
+    f = [{"t": i / 10, "tracks": [{"stop_xy": [1, 0]}]} for i in range(25)]
+    before = [{"x": 0.5, "y": 0, "vx": 1, "vy": 0, "drag": 1, "index": 0} for _ in f]
+    pts = [(min(1, i / 10), 0) for i in range(len(f))]
+    assert final_stop(f, pts[:-1] + [None], before) is None
+    assert all("stop_review" not in r for r in f)
+    report = final_stop(f, pts, before)
+    assert report["paired"] == 10 and report["means_cm"] == [0, 0]
+    assert all(r["tracks"] == [{"stop_xy": [1, 0]}] for r in f)

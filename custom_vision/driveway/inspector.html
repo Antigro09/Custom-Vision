@@ -15,6 +15,7 @@
         --ice: #57dbe3;
         --sun: #ffcf53;
         --miss: #ff916e;
+        --stop: #cfadff;
         --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
       }
       * {
@@ -301,6 +302,27 @@
       #scoreDialog tbody th {font-weight: 400;color: var(--muted)}
       #scoreDialog td {font-family: var(--mono)}
       #scoreDialog tr > :last-child {color: var(--ice);background: #1a323f}
+      #scoreDialog.multi {width: min(810px, 97vw)}
+      #scoreDialog.multi th:first-child {width: 34%}
+      #scoreDialog.multi tr > :nth-child(4) {background: #1b2836;color: var(--ink)}
+      #scoreDialog.five {width: min(930px, 97vw)}
+      #scoreDialog.five th:first-child {width: 29%}
+      #scoreDialog.five tr > :nth-child(5) {background: #1a323f;color: var(--ice)}
+      #scoreDialog.five tr > :last-child {background: #20362e;color: #92efa7}
+      #scoreDialog .pooled th {color: var(--ink)}
+      #scoreDialog .pooled {font-weight: 600}
+      #scoreDialog .pooled + tr:not(.pooled) > *,
+      #scoreDialog tr.separate > * {border-top: 2px solid #445668}
+      @media (max-width: 520px) {
+        #scoreDialog.multi {padding-inline: 7px}
+        #scoreDialog.multi th:first-child {width: 32%}
+        #scoreDialog.multi td, #scoreDialog.multi th {padding: 5px 2px}
+        #scoreDialog.multi td {font-size: clamp(9px, 2.8vw, 11px)}
+        #scoreDialog.five th:first-child {width: 25%}
+        #scoreDialog.five th:not(:first-child) {font-size: clamp(8px, 2.5vw, 11px);letter-spacing: -0.2px}
+        #scoreDialog.five thead th:last-child {width: 16%;padding-inline: 1px;letter-spacing: -0.35px}
+        #scoreDialog.five td {font-size: clamp(9px, 2.7vw, 11px)}
+      }
       #state {
         font: 11px var(--mono);
         letter-spacing: 0.05em;
@@ -320,6 +342,20 @@
         font: 12px var(--mono);
         color: var(--muted);
         letter-spacing: 0;
+      }
+      #metrics.motion {grid-template-columns: repeat(5, 1fr);gap: 5px}
+      #metrics.motion b {font-size: clamp(15px, 1.45vw, 21px)}
+      #metrics.motion > :last-child b, #stopKey, #nextStop {color: var(--stop)}
+      #nextStop {font-size: 12px}
+      .legend:has(#stopKey:not([hidden])) {flex-wrap: wrap;gap: 5px 10px;padding-block: 5px}
+      @media (max-width: 1090px) {
+        #metrics.motion small {font-size: 10px;letter-spacing: 0}
+        #metrics.motion em {display: block;margin-top: 2px;font-size: 11px}
+      }
+      @media (max-width: 450px) {
+        #metrics.motion {padding-inline: 7px;gap: 2px}
+        #metrics.motion small {font-size: 9px}
+        #metrics.motion b {font-size: 14px}
       }
       #results {display: block; padding: 5px 14px 0}
       #results > div, #results button {
@@ -447,7 +483,35 @@
           min-height: 30px;
         }
       }
+      header:has(#combined:not([hidden])) {gap: 8px;flex-wrap: wrap;height: auto;min-height: 56px;padding-block: 8px}
+      #detectors:has(#combined:not([hidden])) button {white-space: nowrap}
+      #difference {color: var(--ice);font-size: 12px}
       #recovery {color:#92efa7;font-size:12px}
+      @media (max-width: 1090px) {
+        header:has(#combined:not([hidden])) .wide {display: none}
+      }
+      @media (max-width: 860px) {
+        header:has(#combined:not([hidden])) #detectors {order: 1;width: 100%;display: grid;grid-template-columns: repeat(4, 1fr)}
+        .controls:has(#difference:not([hidden])) {flex-wrap: wrap}
+      }
+      @media (max-width: 500px) {
+        header:has(#combined:not([hidden])) #detectors {grid-template-columns: repeat(2, 1fr)}
+      }
+      @media (max-width: 1190px) {
+        header:has(#confirmed:not([hidden])) .wide {display: none}
+      }
+      @media (max-width: 950px) {
+        header:has(#confirmed:not([hidden])) #detectors {
+          order: 1;
+          width: 100%;
+          display: grid;
+          grid-template-columns: auto auto auto auto auto;
+        }
+      }
+      @media (max-width: 570px) {
+        header:has(#confirmed:not([hidden])) #detectors {grid-template-columns: repeat(2, 1fr)}
+        #confirmed {grid-column: 1/-1}
+      }
       #switch {
         color: var(--ice);
         font-size: 12px;
@@ -605,6 +669,8 @@
       <div hidden class="seg" id="detectors" role="group" aria-label="Replay detector">
         <button id="v8">V8</button><button id="candidate">Motion trial</button>
         <button id="temporal" hidden>Track assist</button>
+        <button id="combined" hidden title="Fine-tuned Motion trial with Track assist">Motion + assist</button>
+        <button id="confirmed" hidden title="V8 + assist with extra boxes confirmed by three consecutive Motion detections">Confirmed</button>
       </div>
       <span class="tag sun" id="source"></span
       ><span class="tag wide">Read only</span>
@@ -659,6 +725,7 @@
             <span><i class="dot sun"></i>FUEL</span
             ><span id="forecastKey"><i class="dash"></i>Forecast</span
             ><span id="radiusKey"><i class="ring"></i>Uncertainty</span
+            ><span id="stopKey" hidden>◇ Predicted stop</span
             ><span class="flex"></span><span class="muted">↑ Forward</span>
           </div>
         </section>
@@ -719,6 +786,8 @@
           <option value="2">2×</option>
         </select>
         <button id="paired" hidden>Next pair</button>
+        <button id="nextStop" hidden title="Jump to the next predicted stop while the ball is moving">Next stop</button>
+        <button id="difference" hidden title="Jump to the next scored frame where the two assisted detectors matched different numbers of balls">Next difference</button>
         <button id="recovery" hidden title="Jump to the next frame with a camera box recovered by Track assist">Next recovery</button>
         <button id="jump">↗ Detection gap</button
         ><button hidden id="switch">↗ Pick change</button>
@@ -737,10 +806,7 @@
       </form>
       <p id="scoreContext">Same-session replay. Each run uses the same camera frames. Predictions alone never count as detections.</p>
       <table aria-labelledby="scoreTitle">
-        <thead><tr>
-          <th scope="col">Measurement</th><th scope="col">V8</th>
-          <th scope="col">Motion trial</th><th scope="col">Track assist</th>
-        </tr></thead>
+        <thead><tr id="scoreHeaders"><th scope="col">Metric</th></tr></thead>
         <tbody id="scoreRows"></tbody>
       </table>
       <p id="centerRule"></p>
@@ -750,10 +816,16 @@
       const clip = /*CLIP*/ null,
         $ = (id) => document.getElementById(id);
       let frames = clip.frames;
+      const accelComparison = !!(clip.acceleration && clip.comparison),
+        motionEstimates = accelComparison || !!clip.motionEstimates,
+        [priorName, newName] = accelComparison ? ["Prior", "Accel"] : ["Old", "New"];
+      $("metrics").classList.toggle("motion", motionEstimates);
+      $("stopKey").hidden = !motionEstimates;
       const ice = "#57dbe3",
         sun = "#ffcf53",
         lime = "#92efa7",
         miss = "#ff916e",
+        stopColor = "#cfadff",
         muted = "#99acbf",
         mono = "ui-monospace,Menlo,monospace",
         hs = [0.16, 0.32, 0.5, 1];
@@ -772,6 +844,13 @@
       const num = (v, n = 2) => (v == null ? "—" : v.toFixed(n)),
         id = (k) => "F" + String(k).padStart(2, "0");
       const show = (k, v) => ($(k).textContent = v);
+      const signed = (v, n = 2) => {
+        if (!Number.isFinite(v)) return "—";
+        const rounded = Number(v.toFixed(n));
+        return (rounded > 0 ? "+" : "") + num(rounded, n);
+      };
+      const hasStop = t => motionEstimates && Number.isFinite(t?.stop_time) &&
+        t.stop_time >= 0 && t.stop_xy?.length === 2 && t.stop_xy.every(Number.isFinite);
       function canvas(key) {
         const el = $(key),
           w = el.clientWidth,
@@ -987,12 +1066,14 @@
           (x - px) * co + (y - py) * si,
           (y - py) * co - (x - px) * si,
         ];
+        const chosen = track(f);
+        const stop = hasStop(chosen) ? local(...chosen.stop_xy) : null;
         const extent = Math.max(
-          4,
+          4, stop ? Math.min(8, stop[0] + 0.35) : 0,
           ...f.tracks.map((t) => local(t.x, t.y)[0] + 0.3),
         );
         const lateral = Math.max(
-          2.25,
+          2.25, stop ? Math.min(6, Math.abs(stop[1]) + 0.35) : 0,
           ...f.tracks.map((t) => Math.abs(local(t.x, t.y)[1]) + 0.25),
         );
         const s = Math.min(
@@ -1105,6 +1186,29 @@
             11,
           );
         }
+        const stopPixel = stop && xy(...stop);
+        if (stopPixel) {
+          const [x, y] = stopPixel;
+          // Keep the stop distinguishable even when the selected horizon ends there.
+          if (x >= 10 && x <= w-10 && y >= 10 && y <= b-10) {
+            const [u,v] = pt(chosen.x, chosen.y);
+            c.save();
+            if (chosen.stop_time > hs[h]) {
+              c.setLineDash([2, 4]);
+              line(c,...pt(...chosen.future[h].slice(1,3)),x,y,stopColor,1.6);
+              c.setLineDash([]);
+            }
+            c.translate(x,y);
+            c.rotate(Math.PI / 4);
+            const side = Math.hypot(x-u,y-v) < 12 ? 10 : 7;
+            c.strokeStyle = stopColor;
+            c.lineWidth = 2;
+            c.strokeRect(-side,-side,2*side,2*side);
+            c.restore();
+          } else {
+            label(c,"Stop outside map", w / 2, b - 23, stopColor);
+          }
+        }
         const pair = f.comparison?.[h];
         if (pair?.before) {
           const [u,v] = pt(...pair.before);
@@ -1119,7 +1223,8 @@
           // Magnify centimeter differences around the later observation.
           if (w >= 310 && pair.errors.every(e => e != null)) {
             const size = Math.min(156, w * .34, b - 34),
-              cx = w - 10 - size/2, cy = 10 + size/2,
+              nearStop = stopPixel && stopPixel[0] > w - size - 20 && stopPixel[1] < size + 20,
+              cx = nearStop ? 10 + size/2 : w - 10 - size/2, cy = 10 + size/2,
               radius = Math.max(10, Math.ceil(Math.max(...pair.errors)/5)*5),
               k = (size/2 - 22) / radius,
               toInset = ([a,b]) => [cx - 100*k*(b-pair.target[1]), cy - 100*k*(a-pair.target[0])],
@@ -1188,7 +1293,15 @@
         line(c, at, 4, at, b - 18, "#eefbff");
         if (tr[pos]) circle(c, at, Y(speed(tr[pos])), 4, "white", ice, 1.5);
       }
-      function setupScores() {
+      function setupScores(keys) {
+        $("scoreDialog").classList.toggle("multi", !!clip.combined);
+        $("scoreDialog").classList.toggle("five", !!clip.confirmed);
+        for (const key of keys) {
+          const th = document.createElement("th");
+          th.scope = "col";
+          th.textContent = $(key).textContent;
+          $("scoreHeaders").append(th);
+        }
         const ratio = (n, total) => total && n != null ? n + "/" + total : "—";
         const matched = s => ratio(s.tp, s.tp + s.fn);
         function row(title, value, scores = clip.scores) {
@@ -1197,8 +1310,24 @@
           th.scope = "row";
           th.textContent = title;
           tr.append(th);
-          for (const key of ["v8", "candidate", "temporal"])
+          for (const key of keys)
             tr.insertCell().textContent = value(scores[key]) ?? "—";
+          return tr;
+        }
+        const controls = ["lead", "solo", "bench01"];
+        if (controls.every(k => clip.controls?.[k])) {
+          const totals = {};
+          for (const key of keys) {
+            const sets = [clip.scores[key], ...controls.map(k => clip.controls[k].scores[key])];
+            const sum = name => sets.reduce((n, v) => n + v[name], 0);
+            totals[key] = {tp: sum("tp"), fp: sum("fp"), fn: sum("fn"), frames: sum("frames")};
+          }
+          const percent = (n, d) => d ? (100 * n / d).toFixed(2) + "%" : "—";
+          row("Box precision", s => percent(s.tp, s.tp + s.fp), totals).className = "pooled";
+          row("Box recall", s => percent(s.tp, s.tp + s.fn), totals).className = "pooled";
+          row("Matched / labeled", matched, totals).className = "pooled";
+          row("Extra boxes", s => s.fp, totals).className = "pooled";
+          show("scoreContext", "FUEL only · " + totals.v8.frames + " frames from the same session. Predictions alone never count as detections.");
         }
         row("Separated balls found", matched);
         row("Frames with both balls found", s => ratio(s.both, s.frames));
@@ -1218,16 +1347,13 @@
         }
         if (clip.controls?.bench01)
           row("Bench extra boxes", s => s.fp, clip.controls.bench01.scores);
-        if (clip.controls?.lead && clip.controls.solo && clip.controls.bench01) {
-          const totals = {};
-          for (const key of ["v8", "candidate", "temporal"]) {
-            const sets = [clip.scores[key], ...["lead", "solo", "bench01"].map(k => clip.controls[k].scores[key])];
-            const sum = name => sets.reduce((n, v) => n + v[name], 0);
-            totals[key] = {tp: sum("tp"), fp: sum("fp"), frames: sum("frames")};
-          }
-          row("Box precision · " + totals.v8.frames + " frames",
-            s => s.tp + s.fp ? (100 * s.tp / (s.tp + s.fp)).toFixed(2) + "%" : "—", totals);
+        if (clip.extra?.scores) {
+          row("Catch clip · balls found", matched, clip.extra.scores).className = "separate";
+          row("Catch clip · extra boxes", s => s.fp, clip.extra.scores);
+          $("scoreContext").textContent += " Catch clip scored separately.";
         }
+        if (clip.confirmed)
+          $("scoreContext").textContent += " Confirmed adds a box to V8 + assist only after three consecutive Motion detections.";
         const s = clip.scores.temporal, omitted = s.tight_frames - s.close_scored;
         show("centerRule", "Overlap is scored separately from box precision. Each center must be within 16 px of its mark." +
           (omitted > 0 ? " Omitted " + omitted + " ambiguous " + (omitted === 1 ? "frame." : "frames.") : ""));
@@ -1262,14 +1388,21 @@
       function showComparison(f) {
         const row = clip.comparison[h], point = f.comparison[h];
         const cm = (v) => v == null ? "—" : num(v,1) + " cm";
-        show("info","Frame error  ·  Old " + cm(point.errors[0]) + "  /  New " + cm(point.errors[1]));
+        const frameError = priorName + " " + cm(point.errors[0]) + "  /  " + newName + " " + cm(point.errors[1]);
+        show("info","Frame error  ·  " + frameError);
         for (const [i,btn] of Array.from($("results").querySelectorAll("button")).entries())
           btn.setAttribute("aria-pressed",i===h);
         show("coverage",row.old + " → " + row.new + " forecasts out of " + row.eligible +
-          " checks  ·  New closer on " + row.wins + " of " + row.paired + " pairs");
+          " checks  ·  " + (accelComparison ? row.wins + " better, " + row.losses + " worse, " + row.ties + " tied" : newName + " closer on " + row.wins + " of " + row.paired + " pairs"));
         if (!$("results").hidden) {
-          show("why", point.target ? "This frame  ·  Old " + cm(point.errors[0]) + "  /  New " + cm(point.errors[1]) :
-            "No scored future observation here. Use Next pair.");
+          let detail = point.target ? "This frame  ·  " + frameError :
+            "No scored future observation here. Use Next pair.";
+          if (accelComparison && point.overshoot?.length === 2 && point.overshoot.every(Number.isFinite))
+            detail = "Along travel  ·  Prior " + signed(point.overshoot[0], 1) + " cm  /  Accel " +
+              signed(point.overshoot[1], 1) + " cm  ·  + past target";
+          if (accelComparison && f.stop_review)
+            detail += "  ·  Stop error " + f.stop_review.errors.map(cm).join(" → ");
+          show("why", detail);
         }
       }
       function render() {
@@ -1298,6 +1431,14 @@
           "camMeta",
           clip.demo ? "1280 × 720  /  25 FPS" : "1280 × 720  /  NT " + f.link,
         );
+        if (clip.combined && Number.isInteger(f.matches)) {
+          const confirmed = frames === clip.confirmed?.frames;
+          const assisted = confirmed || frames === clip.frames || frames === clip.combined.frames;
+          const a = assisted ? clip.frames : clip.baseline.frames;
+          const b = confirmed ? clip.confirmed.frames : assisted ? clip.combined.frames : clip.finetuned.frames;
+          show("camMeta", (assisted ? "Assisted matches" : "Matches") + "  ·  V8 " +
+            a[pos].matches + (confirmed ? "  /  Confirmed " : "  /  Motion ") + b[pos].matches);
+        }
         show(
           "mapStatus",
           f.reason
@@ -1315,7 +1456,9 @@
               ? "PREDICTED ONLY"
               : tr.samples < 3
                 ? "ACQUIRING"
-                : speed(tr) > 0.08
+                : motionEstimates && (tr.model === "braking" || tr.model === "accelerating")
+                  ? tr.model.toUpperCase()
+                  : speed(tr) > 0.08
                   ? (tr.model === "velocity" ? "CONSTANT VELOCITY" : tr.model === "friction" ? "ROLLING FRICTION" : "ROLLING")
                   : "AT REST",
         );
@@ -1338,9 +1481,11 @@
             num(tr && tr.samples >= 3 ? speed(tr) : null),
             "m/s",
           ) +
-          metric("DRAG", num(tr && tr.samples >= 3 ? tr.drag : null), "m/s²") +
+          (motionEstimates
+            ? metric("ACCEL", signed(tr?.acceleration), "m/s²")
+            : metric("DRAG", num(tr && tr.samples >= 3 ? tr.drag : null), "m/s²")) +
           metric(
-            "AT +" + Math.round(dt * 1000) + " ms",
+            (motionEstimates ? "+" : "AT +") + Math.round(dt * 1000) + " ms",
             num(
               tr
                 ? Math.hypot(tr.future[h][1] - tr.x, tr.future[h][2] - tr.y)
@@ -1348,7 +1493,8 @@
             ),
             "m",
           ) +
-          metric("RADIUS", num(tr ? 100 * tr.future[h][3] : null, 1), "cm");
+          metric("RADIUS", num(tr ? 100 * tr.future[h][3] : null, 1), "cm") +
+          (motionEstimates ? metric(tr?.stop_prior ? "EST. STOP" : "STOP ETA", num(hasStop(tr) ? tr.stop_time : null), "s") : "");
         show(
           "hint",
           tr
@@ -1370,6 +1516,12 @@
                 " samples"
             : f.reason || "Waiting for FUEL",
         );
+        if (motionEstimates && tr) {
+          if (Number.isFinite(tr.acceleration_sigma))
+            $("hint").textContent += "  ·  Accel σ " + num(tr.acceleration_sigma) + " m/s²";
+          if (hasStop(tr))
+            $("hint").textContent += (tr.stop_prior ? "  ·  Stop from surface estimate (" : "  ·  Stop (") + tr.stop_xy.map(v => num(v)).join(", ") + ") m";
+        }
         show("when", "+" + Math.round(dt * 1000) + " ms");
         const box = $("ranks"),
           scroll = box.scrollTop;
@@ -1545,10 +1697,13 @@
         setTimeout(live, 100);
       }
       if (clip.comparison) {
-        $("forecastKey").innerHTML = '<b class="miss">□ Old</b> <b class="ice">● New</b>';
+        $("forecastKey").innerHTML = '<b class="miss">□ ' + priorName + '</b> <b class="ice">● ' + newName + '</b>';
         $("radiusKey").innerHTML = '<b class="lime">+ Observed</b>';
-        show("note","Stationary single ball. Means use shared forecasts only. Yellow outline gives the reference through the same calibration.");
-        $("results").innerHTML = "<div><span>Ahead</span><span>Old cm</span><span>New cm</span><span>Pairs</span><span>Change</span></div>";
+        show("note", accelComparison ?
+          "Negative acceleration means slowing down. The diamond predicts a stop. The green cross marks a later camera observation." :
+          "Stationary single ball. Means use shared forecasts only. Yellow outline gives the reference through the same calibration.");
+        $("results").innerHTML = "<div><span>Ahead</span><span>" + priorName + " cm</span><span>" +
+          newName + " cm</span><span>Pairs</span><span>Change</span></div>";
         clip.comparison.forEach((row, i) => {
           const btn = document.createElement("button");
           const [a,b] = row.means, delta = a ? Math.round(100*(b/a-1)) : null;
@@ -1577,6 +1732,12 @@
             if (frames[k].comparison[h].errors.every(v=>v!=null)) return jump(k);
           }
         };
+        if (accelComparison) {
+          const stops = frames.flatMap((f,i) =>
+            f.tracks.some(t => hasStop(t) && t.stop_time > 0 && speed(t) > 0.08) ? [i] : []);
+          $("nextStop").hidden = !stops.length;
+          $("nextStop").onclick = () => jump(stops.find(i => i > pos) ?? stops[0]);
+        }
         $("rate").value = ".25";
       }
       if (clip.passes) {
@@ -1608,16 +1769,42 @@
         if (clip.baseline) {
           const primary = {frames, passes: clip.passes};
           const runs = {v8: clip.baseline, candidate: clip.finetuned ?? primary};
+          function assistKey() {
+            if (frames === runs.confirmed?.frames) return "confirmed";
+            if (clip.combined && (frames === runs.candidate.frames || frames === runs.combined.frames))
+              return "combined";
+            return "temporal";
+          }
+          const recoveries = {}, differences = {};
           if (clip.finetuned) {
             runs.temporal = primary;
             $("temporal").hidden = false;
-            setupScores();
-            const recovered = primary.frames.flatMap((f, i) =>
-              f.detections.some(d => d.assisted) ? [i] : []);
-            $("recovery").hidden = !recovered.length;
+            const next = indices => indices.find(i => i > pos) ?? indices[0];
+            if (clip.combined) {
+              show("temporal", "V8 + assist");
+              for (const key of ["combined", "confirmed"]) {
+                if (!clip[key]) continue;
+                runs[key] = clip[key];
+                $(key).hidden = false;
+                differences[key] = primary.frames.flatMap((f, i) => {
+                  const other = runs[key].frames[i]?.matches;
+                  return Number.isInteger(f.matches) && Number.isInteger(other) && f.matches !== other ? [i] : [];
+                });
+              }
+              $("difference").onclick = () => {
+                const comparison = frames === runs.confirmed?.frames ? "confirmed" : "combined";
+                pos = next(differences[comparison]);
+                choose(assistKey());
+              };
+            }
+            setupScores(Object.keys(runs));
+            for (const key of ["temporal", ...Object.keys(differences)])
+              recoveries[key] = runs[key].frames.flatMap((f, i) =>
+                f.detections.some(d => d.assisted) ? [i] : []);
             $("recovery").onclick = () => {
-              pos = recovered.find(i => i > pos) ?? recovered[0];
-              choose("temporal");
+              const key = assistKey();
+              pos = next(recoveries[key]);
+              choose(key);
             };
           }
           for (const run of Object.values(runs)) {
@@ -1633,6 +1820,12 @@
             const run = runs[key], s = clip.scores[key];
             frames = run.frames;
             clip.passes = run.passes;
+            if (clip.finetuned) $("recovery").hidden = !recoveries[assistKey()].length;
+            if (clip.combined) {
+              const comparison = key === "confirmed" ? "confirmed" : "combined";
+              $("difference").hidden = !differences[comparison].length;
+              $("difference").title = "Next unequal match count for V8 + assist and " + $(comparison).textContent;
+            }
             selected = frames[pos].tracks[0]?.id ?? 1;
             for (const name of Object.keys(runs))
               $(name).setAttribute("aria-pressed", name === key);
@@ -1645,12 +1838,12 @@
             render();
           }
           for (const key of Object.keys(runs)) $(key).onclick = () => choose(key);
-          choose(clip.finetuned ? "temporal" : "candidate");
+          choose(clip.combined ? "combined" : clip.finetuned ? "temporal" : "candidate");
         } else {
           updatePassTabs();
         }
       }
-      horizon(2);
+      horizon(accelComparison ? 3 : 2);
       if (clip.live) {
         $("transport").hidden = true;
         live();

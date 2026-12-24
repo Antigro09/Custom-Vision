@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 from collections import Counter, defaultdict
+from copy import deepcopy
 from pathlib import Path
 
 import cv2
@@ -137,13 +138,17 @@ def run(candidate, rows, *, check_cold=False):
         if check_cold:
             # Unordered images have no prior track. Assert equality of every output
             # instead of fabricating a sequence from unrelated camera views.
-            strong = hits["v8"]
-            observed = TrackAssist().update(0.0, strong, proposals(raw["v8"], trans))
-            stripped = [
-                {k: v for k, v in d.items() if k != "assist_id"} for d in observed
-            ]
-            if stripped != strong:
-                raise ValueError(f"Cold-start detection change on image {idx}")
+            for name, strong in hits.items():
+                observed = TrackAssist().update(
+                    0.0, deepcopy(strong), proposals(raw[name], trans)
+                )
+                stripped = [
+                    {k: v for k, v in d.items() if k != "assist_id"} for d in observed
+                ]
+                if stripped != strong:
+                    raise ValueError(
+                        f"Cold-start detection change for {name} on image {idx}"
+                    )
         weak = {k: tracker.weak_candidates(x, trans) for k, x in raw.items()}
         if not same_robots(weak):
             parity["weak_robot_differences"].append(idx)
@@ -167,6 +172,7 @@ def run(candidate, rows, *, check_cold=False):
     return {
         "frames": len(rows),
         "cold_matches_v8": len(rows) if check_cold else None,
+        "cold_matches_candidate": len(rows) if check_cold else None,
         "model_sha256": hashes,
         "thresholds": {"confidence": CONFIDENCE, "nms_iou": NMS, "match_iou": MATCH},
         "scores": totals.pop("all"),
@@ -182,7 +188,7 @@ def main():
     parser.add_argument(
         "--check-cold",
         action="store_true",
-        help="Require identical cold-start V8 and Track assist detections",
+        help="Check that Track assist preserves each detector’s cold-start detections",
     )
     args = parser.parse_args()
     if args.output.exists():

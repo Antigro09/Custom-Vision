@@ -4,6 +4,8 @@ At frame 809, I can see two balls. Both V8 and the [fine-tuned Motion trial](FUE
 
 **My pick for the next parked-camera test is V8 with Track assist.** It recovered 49 missed ball sightings in the scored clips with the same number of extra boxes as V8. It still missed 244 of 883 labeled sightings. The biggest remaining gap is finding a ball before it has a good track.
 
+The [next comparison](FUEL-ASSIST-COMPARISON.md) includes both detectors with Track assist, a three-sighting confirmation rule and signed acceleration. The current replay tool includes the additional variants.
+
 ## See the difference
 
 Open the local `data/room-motion/track-assist/Inspector.html`. The file contains room footage. Keep it private.

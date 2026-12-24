@@ -223,4 +223,46 @@ class TrackAssist:
             path.observe(t, box, False)
             self.paths[path.key] = path
             out[i]["assist_id"] = path.key
+        # Even a repeated fine-tuned box remains advisory on the survey map.
+        for d in out:
+            if d.get("motion_confirmed"):
+                d["assisted"] = True
         return out
+
+
+class MotionConfirmation:
+    """Gate additional refit boxes before associating them in a fresh V8 scene.
+
+    Only current, unambiguous above-threshold observations may extend a streak.
+    Never replace a V8 recovery, overlap a robot or give a gap credit.
+    """
+
+    def __init__(self):
+        self.last = None
+        self.streaks = {}
+
+    def update(self, t, hits):
+        if not math.isfinite(t) or (self.last is not None and t <= self.last):
+            raise ValueError("Use increasing capture timestamps")
+        recent = self.last is not None and t - self.last <= 0.12
+        self.last = t
+        streaks = {}
+        strong = list(hits["v8"])
+        occupied = list(hits["temporal"])
+        for d in hits["combined"]:
+            key = d.get("assist_id")
+            if key is None or d.get("ambiguous") or not usable(d):
+                continue
+            prior = self.streaks.get(key, 0) if recent else 0
+            streaks[key] = prior + 1
+            if prior < 2 or any(
+                overlap(d["bbox_xyxy"], other["bbox_xyxy"]) > 0.32 for other in occupied
+            ):
+                continue
+            proposal = {**d, "motion_confirmed": True}
+            # Image IDs belong to the comparison that produced them.
+            del proposal["assist_id"]
+            strong.append(proposal)
+            occupied.append(proposal)
+        self.streaks = streaks
+        return strong
