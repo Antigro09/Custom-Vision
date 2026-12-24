@@ -1,5 +1,7 @@
 # What happens right after the push?
 
+For the newer two-ball impact test, see [collision predictions and Inspector replay](FUEL-CONTACT.md).
+
 Open the private `data/room-motion/forecast-v2/Inspector.html` and leave the horizon at **1000 ms**. Start on pass 8, frame 866, ball F02. The camera still sees both balls. The old fit estimates +1.09 m/s², even though the faster part of the roll has leveled out. The revision treats this as a likely release and uses an estimated −0.45 m/s². The error drops from 25.4 to 15.6 cm on that frame.
 
 - The orange square is the previous signed acceleration forecast. The cyan dot is the revision. The green cross is the later observed center. The purple diamond estimates where the ball will stop.
