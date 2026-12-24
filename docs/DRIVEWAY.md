@@ -181,3 +181,34 @@ The next extension used two centers 50 cm forward and 25 cm on either side of th
 The 50 cm row slants about 1.7 degrees in the image. That is an apparent image slope, not an independent mount angle measurement. The planar transform handles a fixed tilt. If the bracket or camera moves, repeat the independent checks and recalibrate before using positions. Keep the original recording tied to its own survey.
 
 For this temporary Jetson session the preview launcher is at `~/driveway/room-9/adaptive/1086-inspector/deploy/jetson/driveway.sh` and its survey is `~/driveway/room-9/build/near-50.json`. Both live outside the production service. With the same camera and mount, run the launcher with `preview --camera "$cam" --plane "$HOME/driveway/room-9/build/near-50.json"` when the webcam is free and forward port 16816. No boot service was changed.
+
+## Opposite-direction two-ball replay
+
+I rolled two balls across the screen from opposite sides with the robot disabled. Seeing two boxes after they cross doesn't tell me whether the tracker still knows which is which. I checked the IDs on both sides of each crossing.
+
+Use a complete stationary 20 Hz clip. Watch the recording first and write down the **one-based** frame of closest horizontal overlap for each pass. For this drill the balls need to pass each other without bouncing back or changing direction. This command reproduces the eight excerpts from the private 45.04 s room recording (902 frames). Pick your own frame numbers for a new clip.
+
+```sh
+PYTHONPATH=.:../FRC-World-Model .venv/bin/python -m custom_vision.driveway.crossings "$clip" \
+  --frames 286 412 482 574 655 722 807 874 --out "$work/Crossings.html" > "$work/report.json"
+open "$work/Crossings.html"
+```
+
+The Inspector reruns the tracker on the full frame sequence before extracting clips. The numbered buttons start each pass at half speed. The camera panel keeps the original frame number and timestamp. The transport below runs on excerpt time. Use **This pass** to restart and **Pickups** for the usual ranking panel. Keep this HTML private because it embeds camera images.
+
+I treated the ball starting left as the rightmost ball after overlap and vice versa. For each side I checked offsets of 2 through 10 frames (about 100–500 ms) from the marked frame. Scoring uses two separately visible yellow contours at least 60 pixels apart. A center has to be in the calibrated area and within 16 pixels of one direct tracked detection. A prediction within 18 cm of one unambiguous center gets a separate nearby count. It cannot confirm identity. Neither interpolation nor labels are fed back into tracking.
+
+| Pass | Left to right | Right to left | Direct / nearby prediction / missing |
+|---|---|---|---|
+| 1 | 9, 10 → 12 | 11 retained | 13 / 3 / 17 |
+| 2 | 13 retained | 14 → 15, 16 | 18 / 10 / 7 |
+| 3 | 18 retained | 19 → 20 | 27 / 7 / 2 |
+| 4 | 24 retained | 25 retained | 28 / 5 / 2 |
+| 5 | 29 weak | 28 retained | 22 / 9 / 5 |
+| 6 | 33 retained | 34, 35 → 35 | 30 / 2 / 2 |
+| 7 | 37 → 39 | 38 retained | 17 / 11 / 8 |
+| 8 | 40 retained | 41 retained | 33 / 3 / 0 |
+
+Retained means at least two direct sightings of the same ID on each side. 11 of 16 paths passed. Four changed IDs. One had only a single confirming sighting afterward. Both IDs passed on 4, 6 and 8. On pass 6 the right-to-left ball also had a brief earlier ID before the overlap. Passing this check doesn't guarantee unbroken tracking.
+
+Of 281 eligible ball checks, 188 had a direct match, 50 had only a nearby prediction and 43 had neither. These samples overlap and use the same image and survey as the tracker. They don't prove physical identity during an occlusion or predict field reliability. The next useful test would use independently marked balls, a second reference camera and a separate scoring run for collisions. Review missed boxes and reacquisition before extending the coasting timeout.

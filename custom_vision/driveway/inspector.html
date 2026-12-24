@@ -231,6 +231,16 @@
         border: 1px solid var(--ice);
         background: #57dbe32a;
       }
+      #passes {display:block;padding:8px 12px}
+      #passTabs {display:flex;gap:4px;flex-wrap:wrap}
+      #passTabs button {flex:1;font:12px var(--mono);border-bottom:2px solid var(--miss)}
+      #passTabs button.good {border-color:#92efa7}
+      #passTabs button.weak {border-color:var(--sun)}
+      #passTabs button[aria-pressed=true] {background:#30546a;color:white}
+      #passes table {width:100%;text-align:left;margin:7px 0;font:12px var(--mono)}
+      #passes td,#passes th {padding:4px 0;font-weight:400}
+      #passes th {font-size:11px;color:var(--muted)}
+      #passCounts {font-size:12px;color:var(--muted)}
       #state {
         font: 11px var(--mono);
         letter-spacing: 0.05em;
@@ -597,6 +607,12 @@
             <div class="flex"></div>
             <span class="mono" id="when"></span>
           </div>
+          <div id="passes" hidden>
+            <div id="passTabs" aria-label="Choose a crossing"></div>
+            <table><thead><tr><th>Travel</th><th>Before</th><th>After</th><th>Track ID</th></tr></thead>
+            <tbody id="passRows"></tbody></table>
+            <div id="passCounts"></div>
+          </div>
           <div id="results" hidden></div>
           <div id="ranks"></div>
           <div id="why"></div>
@@ -904,7 +920,8 @@
             label(c, -i / 2 + " m", x, b - 10, "#8298ac", 10);
         }
         let groupCenter;
-        const best = f.choices[h === 3 ? "1.0" : String(hs[h])]?.[0];
+        const best = clip.passes && !$("passes").hidden ? null :
+          f.choices[h === 3 ? "1.0" : String(hs[h])]?.[0];
         if (best) {
           const p = best.ids
             .map((i) => f.tracks.find((t) => t.id === i).future[h])
@@ -942,7 +959,8 @@
             [dt, fx, fy, r] = t.future[h],
             [u, v] = pt(fx, fy);
           mapPoints.push([x, y, t.id]);
-          const color = t.age && !clip.comparison ? miss : ice,
+          const color = t.age && !clip.comparison ? miss :
+            clip.passes && t.id !== selected ? sun : ice,
             focus = t.id === selected;
           if ((focus || speed(t) > 0.1) && (!clip.comparison || t.samples >= 3)) {
             c.beginPath();
@@ -975,9 +993,9 @@
           label(
             c,
             id(t.id),
-            x + (shift ? 22 * Math.sign(dx) : 0),
+            x + (clip.passes ? (t.id === selected ? -22 : 22) : shift ? 22 * Math.sign(dx) : 0),
             y +
-              (shift
+              (clip.passes || shift
                 ? 4
                 : grouped
                   ? dy < 0
@@ -1072,6 +1090,27 @@
         const at = X(frames[pos].t);
         line(c, at, 4, at, b - 18, "#eefbff");
         if (tr[pos]) circle(c, at, Y(speed(tr[pos])), 4, "white", ice, 1.5);
+      }
+      function drawPass(f) {
+        const pass = clip.passes[f.passIndex];
+        show("title", "Crossing " + (f.passIndex + 1) + " of " + clip.passes.length);
+        show("frame", "Frame " + f.sourceFrame + "  ·  " + num(f.sourceTime) + " s");
+        show("info", f.offset === 0 ? "Overlap" :
+          Math.abs(f.offset) + " frames " + (f.offset < 0 ? "before" : "after") + " overlap");
+        if ($("passes").hidden) return;
+        show("when", pass.lanes.filter(l => l.status === "kept").length + " / 2 confirmed");
+        const status = {kept: "Kept", changed: "Changed", weak: "Weak", missing: "Unknown"};
+        const color = {kept:"lime", changed:"miss", weak:"sun", missing:"muted"};
+        const names = values => values.map(id).join(" / ") || "—";
+        $("passRows").innerHTML = pass.lanes.map((lane,i) =>
+          "<tr><td>" + (i ? "R → L" : "L → R") + "</td><td>" + names(lane.before) +
+          "</td><td>" + names(lane.after) + "</td><td class='" + color[lane.status] +
+          "'>" + status[lane.status] + "</td></tr>").join("");
+        Array.from($("passTabs").children).forEach((btn,i) =>
+          btn.setAttribute("aria-pressed",i===f.passIndex));
+        show("passCounts", pass.seen + " observed  ·  " + pass.coast + " predicted nearby  ·  " +
+          (pass.n-pass.seen-pass.coast) + " missed  /  " + pass.n + " checks");
+        show("why", "Kept requires two sightings of the same ID on each side of overlap.");
       }
       function showComparison(f) {
         const row = clip.comparison[h], point = f.comparison[h];
@@ -1219,6 +1258,7 @@
             : "Score favors more visible balls, shorter range and less uncertainty.",
         );
         if (clip.comparison) showComparison(f);
+        if (clip.passes) drawPass(f);
         $("seek").value = pos;
         show("clock", num(f.t) + " / " + num(end()) + " s");
         displayFeed(f);
@@ -1390,6 +1430,30 @@
         };
         $("rate").value = ".25";
       }
+      if (clip.passes) {
+        $("rate").value = ".5";
+        const toggle = () => {
+          $("passes").hidden = !$("passes").hidden;
+          $("ranks").hidden = !$("passes").hidden;
+          show("rankingTitle", $("passes").hidden ? "Pickup ranking" : "Crossing review");
+          show("toggleResults", $("passes").hidden ? "Crossings" : "Pickups");
+        };
+        toggle();
+        $("toggleResults").hidden = false;
+        $("toggleResults").onclick = () => {toggle();render()};
+        clip.passes.forEach((pass,i)=>{
+          const btn = document.createElement("button");
+          btn.textContent = i+1;
+          btn.className = pass.lanes.every(l=>l.status==="kept") ? "good" :
+            pass.lanes.some(l=>l.status==="weak") ? "weak" : "";
+          btn.title = "Replay crossing " + (i+1);
+          btn.onclick = () => {jump(pass.start);play(true)};
+          $("passTabs").append(btn);
+        });
+        const kept = clip.passes.flatMap(p => p.lanes).filter(l => l.status === "kept").length;
+        show("note", kept + " / " + 2*clip.passes.length +
+          " paths confirmed. Excerpts only. Counts use separated centers within 10 frames of overlap.");
+      }
       horizon(2);
       if (clip.live) {
         $("transport").hidden = true;
@@ -1411,6 +1475,11 @@
           selected = frames[gap].tracks.find((t) => t.age > 0).id;
           jump(gap);
         };
+        if (clip.passes) {
+          $("jump").hidden = false;
+          show("jump", "↻ This pass");
+          $("jump").onclick = () => {jump(clip.passes[frames[pos].passIndex].start);play(true)};
+        }
         if (clip.demo) {
           $("switch").hidden = false;
           $("switch").onclick = () => {

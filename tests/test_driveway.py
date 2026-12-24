@@ -538,3 +538,37 @@ def test_comparison_recording_and_yellow_reference(tmp_path):
     assert table[2]["means"][0] == table[2]["means"][1]
     with pytest.raises(ValueError, match="Single-ball"):
         freeze([dict(frames[0], tracks=frames[-1]["tracks"] * 2)], digest)
+
+
+def test_crossing_id_review_requires_repeated_direct_sightings():
+    from custom_vision.driveway.crossings import assess, score_side
+
+    assert score_side([1, 1], [1, 1]) == "kept"
+    assert score_side([1, 1], [1]) == "weak"
+    assert score_side([1, 1], []) == "missing"
+    assert score_side([1, 1], [2, 2]) == "changed"
+
+    plane = Plane(survey(), "cam")
+    uv = [project(2, 0.4), project(2, -0.4)]
+    frames = []
+    for offset in (-3, -2, 0, 2, 3):
+        ids = [4, 7] if offset < 0 else [7, 8]
+        frames.append(
+            {
+                "offset": offset,
+                "detections": [{"center": pt} for pt in uv],
+                "tracks": [
+                    {"id": key, "index": j, "age": 0, "x": 2, "y": (0.4, -0.4)[j]}
+                    for j, key in enumerate(ids)
+                ],
+            }
+        )
+    result = assess(frames, [uv] * 5, plane)
+    assert result["both"] == result["total"] == 4
+    assert result["seen"] == result["n"] == 8
+    assert [row["status"] for row in result["lanes"]] == ["changed", "kept"]
+    for f in frames[3:]:
+        f["tracks"][0].update(index=None, age=0.05)
+    result = assess(frames, [uv] * 5, plane)
+    assert result["coast"] == 2
+    assert result["lanes"][1]["status"] == "missing"
