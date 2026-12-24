@@ -216,3 +216,5 @@ Of 281 eligible ball checks, 188 had a direct match, 50 had only a nearby predic
 ## Can the detector see the ball while it rolls?
 
 I kept the V8 model on the robot. I tested a small [motion fine-tune](FUEL-MOTION-TRIAL.md) offline after seeing boxes drop during fast rolls. The trial found more moving balls in the same room, but it also picked up more false positives in older footage. The paired Inspector lets you switch detectors without moving the video. Keep the generated page private.
+
+The [three-way replay](TRACK-ASSIST.md) adds Track assist, which uses weak camera evidence to follow a moving ball. Open the local Inspector on crossing 7, frame 809, then switch versions or press **Scores**.

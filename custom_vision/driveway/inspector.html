@@ -213,6 +213,11 @@
         align-items: center;
         gap: 6px;
       }
+      .legend:has(#recovered:not([hidden])) {
+        flex-wrap: wrap;
+        gap: 5px 12px;
+        padding-block: 5px;
+      }
       .dot {
         display: inline-block;
         width: 8px;
@@ -241,6 +246,61 @@
       #passes td,#passes th {padding:4px 0;font-weight:400}
       #passes th {font-size:11px;color:var(--muted)}
       #passCounts {font-size:12px;color:var(--muted)}
+      #scores {
+        color: var(--ice);
+        border: 1px solid #3e626e;
+        padding: 4px 8px;
+      }
+      .bar:has(#scores:not([hidden])) {
+        height: auto;
+        min-height: 38px;
+        padding-block: 5px;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      #scoreDialog {
+        color: var(--ink);
+        background: var(--sheet);
+        border: 1px solid #435465;
+        border-radius: 12px;
+        padding: clamp(12px, 2vw, 20px);
+        width: min(610px, 96vw);
+        max-width: none;
+        max-height: 92vh;
+        overflow: auto;
+      }
+      #scoreDialog::backdrop {background: #050a10b8}
+      #scoreDialog form {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #scoreDialog h2 {font-size: 18px}
+      #scoreDialog button {color: var(--ice);border: 1px solid #435465}
+      #scoreDialog p {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+        margin-top: 12px;
+      }
+      #scoreDialog table {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+        font-size: clamp(11px, 2.5vw, 13px);
+        margin-top: 8px;
+      }
+      #scoreDialog th, #scoreDialog td {
+        text-align: right;
+        padding: 6px 4px;
+        border-bottom: 1px solid var(--edge);
+        overflow-wrap: anywhere;
+      }
+      #scoreDialog th:first-child {text-align: left;width: 40%}
+      #scoreDialog tbody th {font-weight: 400;color: var(--muted)}
+      #scoreDialog td {font-family: var(--mono)}
+      #scoreDialog tr > :last-child {color: var(--ice);background: #1a323f}
       #state {
         font: 11px var(--mono);
         letter-spacing: 0.05em;
@@ -378,7 +438,16 @@
       }
       @media (max-width: 680px) {
         header:has(#detectors:not([hidden])) { flex-wrap: wrap; height: auto; padding-block: 8px; gap: 6px; }
+        #detectors {
+          order: 1;
+          width: 100%;
+        }
+        #detectors button {
+          flex: 1 0 auto;
+          min-height: 30px;
+        }
       }
+      #recovery {color:#92efa7;font-size:12px}
       #switch {
         color: var(--ice);
         font-size: 12px;
@@ -533,8 +602,9 @@
       <h1>World Model Inspector</h1>
       <small class="wide">/ &nbsp; TEAM 1086</small>
       <div class="flex"></div>
-      <div hidden class="seg" id="detectors" aria-label="Replay detector">
+      <div hidden class="seg" id="detectors" role="group" aria-label="Replay detector">
         <button id="v8">V8</button><button id="candidate">Motion trial</button>
+        <button id="temporal" hidden>Track assist</button>
       </div>
       <span class="tag sun" id="source"></span
       ><span class="tag wide">Read only</span>
@@ -566,6 +636,7 @@
           </div>
           <div class="legend">
             <span><i class="dot sun"></i><span id="detCount"></span></span
+            ><span id="recovered" class="lime" hidden title="A weaker camera box matched an existing track"></span
             ><span id="held" class="miss"></span><span class="flex"></span
             ><span class="mono" id="camMeta"></span>
           </div>
@@ -610,6 +681,7 @@
             <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h13M3 18h8" /></svg>
             <h2 id="rankingTitle">Pickup ranking</h2>
             <button id="toggleResults" hidden>Pickups</button>
+            <button id="scores" hidden aria-haspopup="dialog" aria-controls="scoreDialog">Scores</button>
             <div class="flex"></div>
             <span class="mono" id="when"></span>
           </div>
@@ -647,6 +719,7 @@
           <option value="2">2×</option>
         </select>
         <button id="paired" hidden>Next pair</button>
+        <button id="recovery" hidden title="Jump to the next frame with a camera box recovered by Track assist">Next recovery</button>
         <button id="jump">↗ Detection gap</button
         ><button hidden id="switch">↗ Pick change</button>
       </div>
@@ -657,13 +730,29 @@
         >
       </footer>
     </main>
+    <dialog id="scoreDialog" aria-labelledby="scoreTitle" aria-describedby="scoreContext">
+      <form method="dialog">
+        <h2 id="scoreTitle">Replay scores</h2>
+        <button autofocus>Close</button>
+      </form>
+      <p id="scoreContext">Same-session replay. Each run uses the same camera frames. Predictions alone never count as detections.</p>
+      <table aria-labelledby="scoreTitle">
+        <thead><tr>
+          <th scope="col">Measurement</th><th scope="col">V8</th>
+          <th scope="col">Motion trial</th><th scope="col">Track assist</th>
+        </tr></thead>
+        <tbody id="scoreRows"></tbody>
+      </table>
+      <p id="centerRule"></p>
+    </dialog>
     <script>
       "use strict";
       const clip = /*CLIP*/ null,
-        frames = clip.frames,
         $ = (id) => document.getElementById(id);
+      let frames = clip.frames;
       const ice = "#57dbe3",
         sun = "#ffcf53",
+        lime = "#92efa7",
         miss = "#ff916e",
         muted = "#99acbf",
         mono = "ui-monospace,Menlo,monospace",
@@ -834,7 +923,8 @@
           const tr = indices.get(i),
             [l, t, r, b] = d.bbox_xyxy,
             color =
-              f.excluded?.[i] ? miss : tr?.id === selected ? ice : d.label === "fuel" ? sun : muted;
+              f.excluded?.[i] ? miss : d.assisted ? lime :
+                tr?.id === selected ? ice : d.label === "fuel" ? sun : muted;
           c.lineWidth = 1.6 / scale;
           c.strokeStyle = color;
           for (let x of [l - 5, r + 5])
@@ -845,7 +935,7 @@
               c.lineTo(x, y + (y < t ? 13 : -13));
               c.stroke();
             }
-          const txt = tr ? id(tr.id) : (f.excluded?.[i] || d.label),
+          const txt = tr ? id(tr.id) + (d.assisted ? " +" : "") : (f.excluded?.[i] || d.label),
             sz = Math.min(28, 11 / scale),
             len = txt.length * sz * 0.64 + 13;
           const x = Math.max(0, Math.min(1280 - len, (l + r - len) / 2));
@@ -965,7 +1055,8 @@
             [dt, fx, fy, r] = t.future[h],
             [u, v] = pt(fx, fy);
           mapPoints.push([x, y, t.id]);
-          const color = t.age && !clip.comparison ? miss :
+          const assisted = f.detections[t.index]?.assisted;
+          const color = t.age && !clip.comparison ? miss : assisted ? lime :
             clip.passes && t.id !== selected ? sun : ice,
             focus = t.id === selected;
           if ((focus || speed(t) > 0.1) && (!clip.comparison || t.samples >= 3)) {
@@ -987,8 +1078,8 @@
             x,
             y,
             Math.max(5, 0.077 * s),
-            t.age ? "#101923" : sun,
-            t.age ? miss : "#ffdf86",
+            t.age ? "#101923" : assisted ? lime : sun,
+            t.age ? miss : assisted ? lime : "#ffdf86",
             1.5,
           );
           if (focus) circle(c, x, y, 11, "transparent", color, 1.8);
@@ -1097,6 +1188,55 @@
         line(c, at, 4, at, b - 18, "#eefbff");
         if (tr[pos]) circle(c, at, Y(speed(tr[pos])), 4, "white", ice, 1.5);
       }
+      function setupScores() {
+        const ratio = (n, total) => total && n != null ? n + "/" + total : "—";
+        const matched = s => ratio(s.tp, s.tp + s.fn);
+        function row(title, value, scores = clip.scores) {
+          const tr = $("scoreRows").insertRow();
+          const th = document.createElement("th");
+          th.scope = "row";
+          th.textContent = title;
+          tr.append(th);
+          for (const key of ["v8", "candidate", "temporal"])
+            tr.insertCell().textContent = value(scores[key]) ?? "—";
+        }
+        row("Separated balls found", matched);
+        row("Frames with both balls found", s => ratio(s.both, s.frames));
+        row("Fast balls ≥25 px/frame", s => ratio(s.fast_tp, s.fast));
+        row("Extra boxes while separated", s => s.fp);
+        row("Both centers at overlap", s => ratio(s.close_both, s.close_scored));
+        row("Extra boxes at overlap", s => s.close_fp);
+        row("Paths that kept their ID", s => ratio(s.paths_kept, 2 * clip.passes.length));
+        if (clip.controls?.lead) {
+          row("Opening clip · balls found", matched, clip.controls.lead.scores);
+          row("Opening clip · both found", s => ratio(s.both, s.frames), clip.controls.lead.scores);
+          row("Opening clip · extra boxes", s => s.fp, clip.controls.lead.scores);
+        }
+        if (clip.controls?.solo) {
+          row("Single ball found", matched, clip.controls.solo.scores);
+          row("Single-ball extra boxes", s => s.fp, clip.controls.solo.scores);
+        }
+        if (clip.controls?.bench01)
+          row("Bench extra boxes", s => s.fp, clip.controls.bench01.scores);
+        if (clip.controls?.lead && clip.controls.solo && clip.controls.bench01) {
+          const totals = {};
+          for (const key of ["v8", "candidate", "temporal"]) {
+            const sets = [clip.scores[key], ...["lead", "solo", "bench01"].map(k => clip.controls[k].scores[key])];
+            const sum = name => sets.reduce((n, v) => n + v[name], 0);
+            totals[key] = {tp: sum("tp"), fp: sum("fp"), frames: sum("frames")};
+          }
+          row("Box precision · " + totals.v8.frames + " frames",
+            s => s.tp + s.fp ? (100 * s.tp / (s.tp + s.fp)).toFixed(2) + "%" : "—", totals);
+        }
+        const s = clip.scores.temporal, omitted = s.tight_frames - s.close_scored;
+        show("centerRule", "Overlap is scored separately from box precision. Each center must be within 16 px of its mark." +
+          (omitted > 0 ? " Omitted " + omitted + " ambiguous " + (omitted === 1 ? "frame." : "frames.") : ""));
+        $("scores").hidden = false;
+        $("scores").onclick = () => {
+          play(false);
+          $("scoreDialog").showModal();
+        };
+      }
       function drawPass(f) {
         const pass = clip.passes[f.passIndex];
         show("title", pass.number ? "Crossing " + pass.number :
@@ -1147,10 +1287,11 @@
             num(f.t) +
             " s",
         );
-        show(
-          "detCount",
-          f.detections.filter((d) => d.label === "fuel").length + " detected",
-        );
+        const fuel = f.detections.filter((d) => d.label === "fuel");
+        const recovered = fuel.filter((d) => d.assisted).length;
+        show("detCount", (fuel.length - recovered) + " detected");
+        $("recovered").hidden = !recovered;
+        show("recovered", recovered ? "+ " + recovered + " recovered" : "");
         const held = f.tracks.filter((t) => t.age).length;
         show("held", held ? held + " predicted only" : "");
         show(
@@ -1392,6 +1533,7 @@
             "ranks",
             "frame",
             "detCount",
+            "recovered",
             "state",
             "held",
             "hint",
@@ -1464,16 +1606,32 @@
             " paths confirmed. Excerpts only. Counts use separated centers within 10 frames of overlap.");
         }
         if (clip.baseline) {
-          const runs = {
-            v8: clip.baseline,
-            candidate: {frames: frames.slice(), passes: clip.passes},
-          };
-          runs.v8.frames.forEach((f, i) => f.jpg = frames[i].jpg);
+          const primary = {frames, passes: clip.passes};
+          const runs = {v8: clip.baseline, candidate: clip.finetuned ?? primary};
+          if (clip.finetuned) {
+            runs.temporal = primary;
+            $("temporal").hidden = false;
+            setupScores();
+            const recovered = primary.frames.flatMap((f, i) =>
+              f.detections.some(d => d.assisted) ? [i] : []);
+            $("recovery").hidden = !recovered.length;
+            $("recovery").onclick = () => {
+              pos = recovered.find(i => i > pos) ?? recovered[0];
+              choose("temporal");
+            };
+          }
+          for (const run of Object.values(runs)) {
+            if (run === primary) continue;
+            if (run.frames.length !== frames.length ||
+                run.frames.some((f, i) => f.sourceFrame !== frames[i].sourceFrame))
+              throw new Error("Detector replays must use the same source frames");
+            run.frames.forEach((f, i) => f.jpg = frames[i].jpg);
+          }
           $("detectors").hidden = false;
           function choose(key) {
             play(false);
             const run = runs[key], s = clip.scores[key];
-            frames.splice(0, frames.length, ...run.frames);
+            frames = run.frames;
             clip.passes = run.passes;
             selected = frames[pos].tracks[0]?.id ?? 1;
             for (const name of Object.keys(runs))
@@ -1481,13 +1639,13 @@
             show("source", "Offline replay");
             updatePassTabs();
             show("note", s.tp + " / " + (s.tp+s.fn) + " separated balls found  ·  " + s.fp + " extra boxes  ·  " +
-              s.paths_kept + " / " + (2*run.passes.length) + " paths confirmed  ·  " +
-              s.tight_two_boxes + " / " + s.tight_frames + " close frames with two boxes");
+              s.paths_kept + " / " + (2*run.passes.length) + " paths kept their ID  ·  " +
+              (s.close_scored ? s.close_both + " / " + s.close_scored + " scorable overlaps with both centers" :
+                s.tight_two_boxes + " / " + s.tight_frames + " overlap frames with two boxes"));
             render();
           }
-          $("v8").onclick = () => choose("v8");
-          $("candidate").onclick = () => choose("candidate");
-          choose("candidate");
+          for (const key of Object.keys(runs)) $(key).onclick = () => choose(key);
+          choose(clip.finetuned ? "temporal" : "candidate");
         } else {
           updatePassTabs();
         }
@@ -1533,6 +1691,7 @@
         }
         window.addEventListener("keydown", (e) => {
           if (
+            $("scoreDialog").open ||
             ["INPUT", "SELECT"].includes(e.target.tagName) ||
             e.metaKey ||
             e.altKey ||

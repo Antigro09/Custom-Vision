@@ -4,6 +4,8 @@ I noticed the boxes disappearing when the balls picked up speed, even before the
 
 **Keep V8 on the robot.** The trial found 18 more separated balls in the last three passes. It also added 49 false detections in a wider replay. The biggest remaining problem in the room is when one ball passes directly behind another.
 
+The [follow-up replay](TRACK-ASSIST.md) compares both detectors against V8 with motion-based recovery. It includes the opening clip, single-ball roll and empty bench.
+
 ## What changed
 
 I kept V8's shared backbone, box predictions and robot classifier frozen. I fit 64 weights and one bias for the smallest objects. A single extra 1×1 convolution reads the existing stride-8 features. It can raise a FUEL score only if the original is at least 0.025 and below 0.25, and the robot score is below 0.18. That protects weaker robot observations used for tracking. It still takes a 0.25 score to produce a detection. Higher scores can affect which overlapping box wins suppression.

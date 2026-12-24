@@ -92,7 +92,10 @@ def same_robots(hits):
     return not a or np.allclose(a, b, rtol=0, atol=[BOX_ATOL] * 4 + [SCORE_ATOL])
 
 
-def run(candidate, rows):
+def run(candidate, rows, *, check_cold=False):
+    if check_cold:
+        from custom_vision.driveway.assist import TrackAssist, proposals
+
     paths = {"v8": BASE, "candidate": candidate}
     hashes = {"v8": BASE_SHA, "candidate": digest(candidate)}
     if digest(BASE) != BASE_SHA:
@@ -131,6 +134,16 @@ def run(candidate, rows):
             name: decode_yolo_output(x, NAMES, trans, CONFIDENCE, NMS)
             for name, x in raw.items()
         }
+        if check_cold:
+            # Unordered images have no prior track. Assert equality of every output
+            # instead of fabricating a sequence from unrelated camera views.
+            strong = hits["v8"]
+            observed = TrackAssist().update(0.0, strong, proposals(raw["v8"], trans))
+            stripped = [
+                {k: v for k, v in d.items() if k != "assist_id"} for d in observed
+            ]
+            if stripped != strong:
+                raise ValueError(f"Cold-start detection change on image {idx}")
         weak = {k: tracker.weak_candidates(x, trans) for k, x in raw.items()}
         if not same_robots(weak):
             parity["weak_robot_differences"].append(idx)
@@ -153,6 +166,7 @@ def run(candidate, rows):
     )
     return {
         "frames": len(rows),
+        "cold_matches_v8": len(rows) if check_cold else None,
         "model_sha256": hashes,
         "thresholds": {"confidence": CONFIDENCE, "nms_iou": NMS, "match_iou": MATCH},
         "scores": totals.pop("all"),
@@ -165,10 +179,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--check-cold",
+        action="store_true",
+        help="Require identical cold-start V8 and Track assist detections",
+    )
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Choose a new private output path")
-    result = run(args.candidate, source())
+    result = run(args.candidate, source(), check_cold=args.check_cold)
     result["reference_sha256"] = REFERENCE_SHA
     args.output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with open(

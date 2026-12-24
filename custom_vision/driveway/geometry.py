@@ -129,6 +129,10 @@ class Plane:
         uv = center(det)
         if uv is None:
             return None
+        return self.observation(i, uv)
+
+    def observation(self, i, uv):
+        """Project an accepted ball center with the same survey limits for every detector."""
         if not self.contains(uv):
             # Quantization jitter at a surveyed corner. Never project outside.
             if self.data["format"] != "fuel-plane-2":
