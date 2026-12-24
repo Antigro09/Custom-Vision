@@ -251,6 +251,22 @@
         color: var(--muted);
         letter-spacing: 0;
       }
+      #results {display: block; padding: 5px 14px 0}
+      #results > div, #results button {
+        display:grid;
+        grid-template-columns: 1.1fr 1fr 1fr .85fr 1fr;
+        text-align:right;
+        width:100%;
+        padding:6px;
+        font: 12px var(--mono);
+        color:var(--ink);
+      }
+      #results > div {color:var(--muted);font-size:11px}
+      #results button[aria-pressed=true] {background:#1a353e;box-shadow: inset 2px 0 var(--ice)}
+      #results span:first-child {text-align:left}
+      #results p {padding: 9px 4px; font-size:12px; color:var(--muted)}
+      #results button:hover {background:#28404c}
+      .lime {color:#92efa7}
       #chart {
         height: 90px;
         cursor: ew-resize;
@@ -554,8 +570,8 @@
           </div>
           <div class="legend">
             <span><i class="dot sun"></i>FUEL</span
-            ><span><i class="dash"></i>Forecast</span
-            ><span><i class="ring"></i>Uncertainty</span
+            ><span id="forecastKey"><i class="dash"></i>Forecast</span
+            ><span id="radiusKey"><i class="ring"></i>Uncertainty</span
             ><span class="flex"></span><span class="muted">↑ Forward</span>
           </div>
         </section>
@@ -576,10 +592,12 @@
         <section>
           <div class="bar">
             <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h13M3 18h8" /></svg>
-            <h2>Pickup ranking</h2>
+            <h2 id="rankingTitle">Pickup ranking</h2>
+            <button id="toggleResults" hidden>Pickups</button>
             <div class="flex"></div>
             <span class="mono" id="when"></span>
           </div>
+          <div id="results" hidden></div>
           <div id="ranks"></div>
           <div id="why"></div>
         </section>
@@ -606,6 +624,7 @@
           <option value="1" selected>1×</option>
           <option value="2">2×</option>
         </select>
+        <button id="paired" hidden>Next pair</button>
         <button id="jump">↗ Detection gap</button
         ><button hidden id="switch">↗ Pick change</button>
       </div>
@@ -777,12 +796,23 @@
             g.addColorStop(1, "#aa6a09");
             circle(c, u, v, r, g);
           }
+        if (f.survey?.length) {
+          c.save();
+          c.beginPath();
+          f.survey.forEach(([x,y],i) => i ? c.lineTo(x,y) : c.moveTo(x,y));
+          c.closePath();
+          c.lineWidth = 1.25 / scale;
+          c.setLineDash([6 / scale, 5 / scale]);
+          c.strokeStyle = "#99f1efcf";
+          c.stroke();
+          c.restore();
+        }
         const indices = new Map(f.tracks.map((t) => [t.index, t]));
         f.detections.forEach((d, i) => {
           const tr = indices.get(i),
             [l, t, r, b] = d.bbox_xyxy,
             color =
-              tr?.id === selected ? ice : d.label === "fuel" ? sun : muted;
+              f.excluded?.[i] ? miss : tr?.id === selected ? ice : d.label === "fuel" ? sun : muted;
           c.lineWidth = 1.6 / scale;
           c.strokeStyle = color;
           for (let x of [l - 5, r + 5])
@@ -793,7 +823,7 @@
               c.lineTo(x, y + (y < t ? 13 : -13));
               c.stroke();
             }
-          const txt = tr ? id(tr.id) : d.label,
+          const txt = tr ? id(tr.id) : (f.excluded?.[i] || d.label),
             sz = Math.min(28, 11 / scale),
             len = txt.length * sz * 0.64 + 13;
           const x = Math.max(0, Math.min(1280 - len, (l + r - len) / 2));
@@ -912,9 +942,9 @@
             [dt, fx, fy, r] = t.future[h],
             [u, v] = pt(fx, fy);
           mapPoints.push([x, y, t.id]);
-          const color = t.age ? miss : ice,
+          const color = t.age && !clip.comparison ? miss : ice,
             focus = t.id === selected;
-          if (focus || speed(t) > 0.1) {
+          if ((focus || speed(t) > 0.1) && (!clip.comparison || t.samples >= 3)) {
             c.beginPath();
             t.trail.forEach((p, i) =>
               i ? c.lineTo(...pt(...p)) : c.moveTo(...pt(...p)),
@@ -959,6 +989,41 @@
             focus || t.age ? color : "#dae5ef",
             11,
           );
+        }
+        const pair = f.comparison?.[h];
+        if (pair?.before) {
+          const [u,v] = pt(...pair.before);
+          c.strokeStyle = miss;
+          c.lineWidth = 2;
+          c.strokeRect(u-6,v-6,12,12);
+        }
+        if (pair?.target) {
+          const [u,v] = pt(...pair.target);
+          line(c,u-7,v,u+7,v,"#92efa7",2);
+          line(c,u,v-7,u,v+7,"#92efa7",2);
+          // Magnify centimeter differences around the later observation.
+          if (w >= 310 && pair.errors.every(e => e != null)) {
+            const size = Math.min(156, w * .34, b - 34),
+              cx = w - 10 - size/2, cy = 10 + size/2,
+              radius = Math.max(10, Math.ceil(Math.max(...pair.errors)/5)*5),
+              k = (size/2 - 22) / radius,
+              toInset = ([a,b]) => [cx - 100*k*(b-pair.target[1]), cy - 100*k*(a-pair.target[0])],
+              [a,z] = toInset(pair.before),
+              [j,l] = toInset(track(f).future[h].slice(1,3));
+            c.fillStyle="#0b1119ee";
+            c.fillRect(cx-size/2,10,size,size);
+            label(c, "Radius " + radius + " cm", cx, 24, muted, 10);
+            circle(c,cx,cy,radius*k,"transparent","#40576a",1);
+            circle(c,cx,cy,radius*k/2,"transparent","#2d4355",1);
+            line(c,cx,cy,a,z,miss,1);
+            line(c,cx,cy,j,l,ice,1);
+            c.strokeStyle=miss;
+            c.lineWidth=2;
+            c.strokeRect(a-4,z-4,8,8);
+            circle(c,j,l,4,ice);
+            line(c,cx-5,cy,cx+5,cy,"#92efa7",2);
+            line(c,cx,cy-5,cx,cy+5,"#92efa7",2);
+          }
         }
       }
       function chart() {
@@ -1008,6 +1073,19 @@
         line(c, at, 4, at, b - 18, "#eefbff");
         if (tr[pos]) circle(c, at, Y(speed(tr[pos])), 4, "white", ice, 1.5);
       }
+      function showComparison(f) {
+        const row = clip.comparison[h], point = f.comparison[h];
+        const cm = (v) => v == null ? "—" : num(v,1) + " cm";
+        show("info","Frame error  ·  Old " + cm(point.errors[0]) + "  /  New " + cm(point.errors[1]));
+        for (const [i,btn] of Array.from($("results").querySelectorAll("button")).entries())
+          btn.setAttribute("aria-pressed",i===h);
+        show("coverage",row.old + " → " + row.new + " forecasts out of " + row.eligible +
+          " checks  ·  New closer on " + row.wins + " of " + row.paired + " pairs");
+        if (!$("results").hidden) {
+          show("why", point.target ? "This frame  ·  Old " + cm(point.errors[0]) + "  /  New " + cm(point.errors[1]) :
+            "No scored future observation here. Use Next pair.");
+        }
+      }
       function render() {
         const f = frames[pos];
         if (!f) return;
@@ -1037,8 +1115,11 @@
           "mapStatus",
           f.reason
             ? "Unavailable"
-            : f.tracks.length + " tracks  ·  " + clip.mode,
+            : f.tracks.length + (f.tracks.length === 1 ? " track" : " tracks") + "  ·  " + clip.mode,
         );
+        const skipped = Object.values(f.excluded || {});
+        if (skipped.length)
+          show("mapStatus", f.tracks.length + " tracked · " + skipped.length + " skipped · " + skipped[0]);
         show(
           "state",
           !tr
@@ -1048,7 +1129,7 @@
               : tr.samples < 3
                 ? "ACQUIRING"
                 : speed(tr) > 0.08
-                  ? "ROLLING"
+                  ? (tr.model === "velocity" ? "CONSTANT VELOCITY" : tr.model === "friction" ? "ROLLING FRICTION" : "ROLLING")
                   : "AT REST",
         );
         $("state").className = tr?.age ? "miss" : "ice";
@@ -1137,6 +1218,7 @@
             ? f.reason || "Waiting for stable observations."
             : "Score favors more visible balls, shorter range and less uncertainty.",
         );
+        if (clip.comparison) showComparison(f);
         $("seek").value = pos;
         show("clock", num(f.t) + " / " + num(end()) + " s");
         displayFeed(f);
@@ -1272,6 +1354,41 @@
             show(k, "");
         }
         setTimeout(live, 100);
+      }
+      if (clip.comparison) {
+        $("forecastKey").innerHTML = '<b class="miss">□ Old</b> <b class="ice">● New</b>';
+        $("radiusKey").innerHTML = '<b class="lime">+ Observed</b>';
+        show("note","Stationary single ball. Means use shared forecasts only. Yellow outline gives the reference through the same calibration.");
+        $("results").innerHTML = "<div><span>Ahead</span><span>Old cm</span><span>New cm</span><span>Pairs</span><span>Change</span></div>";
+        clip.comparison.forEach((row, i) => {
+          const btn = document.createElement("button");
+          const [a,b] = row.means, delta = a ? Math.round(100*(b/a-1)) : null;
+          btn.innerHTML = "<span>" + row.ms + " ms</span><span class='miss'>" + num(a,1)
+             + "</span><span class='ice'>" + num(b,1) + "</span><span>" + row.paired +
+             "</span><span>" + (delta == null ? "—" : (delta>0?"+":"")+delta+"%") + "</span>";
+          btn.onclick = () => horizon(i);
+          $("results").append(btn);
+        });
+        const coverage = document.createElement("p");
+        coverage.id = "coverage";
+        $("results").append(coverage);
+        const toggle = () => {
+          $("results").hidden = !$("results").hidden;
+          $("ranks").hidden = !$("results").hidden;
+          show("rankingTitle", $("results").hidden ? "Pickup ranking" : "Mean position error");
+          show("toggleResults", $("results").hidden ? "Errors" : "Pickups");
+        };
+        toggle();
+        $("toggleResults").hidden = false;
+        $("toggleResults").onclick = () => {toggle();render()};
+        $("paired").hidden = false;
+        $("paired").onclick = () => {
+          for (let d=1; d<=frames.length; d++) {
+            const k = (pos+d)%frames.length;
+            if (frames[k].comparison[h].errors.every(v=>v!=null)) return jump(k);
+          }
+        };
+        $("rate").value = ".25";
       }
       horizon(2);
       if (clip.live) {

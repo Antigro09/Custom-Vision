@@ -145,3 +145,39 @@ diagram distances assumed. Verify new placements before relying on it.
 Out-of-bounds centers within two pixels of a surveyed vertex snap to that
 vertex in version 2. Other out-of-bounds detections remain excluded.
 The mount, lens, crop and resolution must stay fixed. Never reuse for an OAK.
+
+## Matched roll replay
+
+I saved a short, stationary clip, then ran the previous tracker and the new one on the exact same detector boxes. The preview is sampled at about 10 Hz. For new tests use record --stationary so every processed frame is kept. Use one ball per accuracy clip. The yellow outline provides a second image measurement with the same calibration error. Physical accuracy needs the independent phone view. Don't score crossings with the single-ball color reference.
+
+From Custom-Vision, choose a fresh private output directory and point clip at a complete stationary recording. Export only the previous ball tracker from the world model checkout. Both passes use today's camera geometry.
+
+```sh
+umask 077
+work=$(mktemp -d "$PWD/build/compare.XXXXXX")
+clip=/absolute/path/to/recorded-clip
+mkdir -p "$work/frozen/frc_world_model"
+touch "$work/frozen/frc_world_model/__init__.py"
+git -C ../FRC-World-Model show c2a04f7:frc_world_model/fuel_motion.py > "$work/frozen/frc_world_model/fuel_motion.py"
+PYTHONPATH="$work/frozen" .venv/bin/python -m custom_vision.driveway.compare "$clip" --freeze "$work/old.json"
+PYTHONPATH=../FRC-World-Model .venv/bin/python -m custom_vision.driveway.compare "$clip" --baseline "$work/old.json" --out "$work/compare.html"
+open "$work/compare.html"
+```
+
+For a saved stationary preview JSONL containing one full /live response per distinct timestamp, pass its path as clip and supply the original --plane file in both commands. The comparison checks a digest of the survey, surface prior, times, frames and detector outputs. The preview uses the original live track to select moving times. A recorder clip uses the frozen baseline. The rule is a single track with at least three hits and speed of at least 0.2 m/s. The color reference needs one unambiguous yellow contour in both bracketing frames, separated by at most 160 ms and 32 cm. It interpolates their positions. Do not interpret an absent measurement as zero error.
+
+Choose 160, 320, 500 or 1000 ms in the Inspector. The orange square is the original forecast, the cyan dot is the new one and the green cross is the later camera observation. The inset zooms in around the cross. Next pair jumps to a frame that both models could forecast. The table reports mean center error over matched pairs only. Coverage includes additional predictions. The Pickups button restores the advisory ranking. All frames are embedded in the HTML, so keep it private.
+
+The 302-frame development clip showed 7.42 → 3.81 cm at 500 ms on 19 pairs. The original full-rate predictions used more observations. Keep their measurements separate. See the [tracker notes](https://github.com/Antigro09/FRC-World-Model/blob/main/docs/FUEL_MOTION.md) for every horizon and the synthetic comparison.
+
+## What the camera boundary means
+
+The dashed contour encloses surveyed ball **centers**. The screen labels excluded detections. Lens distortion bends straight floor lines in a raw image. The tracker tests membership after rectification, then draws that boundary back on the raw camera. A center can be seen in 2D beyond this area without a reliable map position.
+
+To extend a survey, insert new measured perimeter rows before the last three validation rows and save a separate file. Recheck the held-out marks, including a new interior position in the extension. In this room two marks 60 cm forward and 25 cm left/right extended the near boundary. A separate 80 cm centerline check landed 2.7 cm from its intended position. This coverage narrows at the ends. The robot front edge, clipped balls and regions outside the polygon remain unverified.
+
+The next extension used two centers 50 cm forward and 25 cm on either side of the centerline. Both were visible in the final 48 calibration samples. They were mapped together in 36/36 subsequent stationary checks after loading the extended survey. The two estimates were about (49, +27) and (49, −23) cm. These are fit points, so this checks repeatability only. The original three validation positions now give 5.74 cm RMS. Reprojecting the earlier 80 cm center and 3 m center samples gives errors of about 2.9 and 4.0 cm respectively. The right ball is close to the bottom of the image. Detection varied during setup and text on a ball, lighting or framing may affect it.
+
+The 50 cm row slants about 1.7 degrees in the image. That is an apparent image slope, not an independent mount angle measurement. The planar transform handles a fixed tilt. If the bracket or camera moves, repeat the independent checks and recalibrate before using positions. Keep the original recording tied to its own survey.
+
+For this temporary Jetson session the preview launcher is at `~/driveway/room-9/adaptive/1086-inspector/deploy/jetson/driveway.sh` and its survey is `~/driveway/room-9/build/near-50.json`. Both live outside the production service. With the same camera and mount, run the launcher with `preview --camera "$cam" --plane "$HOME/driveway/room-9/build/near-50.json"` when the webcam is free and forward port 16816. No boot service was changed.

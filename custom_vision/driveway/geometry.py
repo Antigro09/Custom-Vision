@@ -63,13 +63,22 @@ class Plane:
         for pair in (points[:, :2], points[:, 2:]):
             if len(np.unique(pair, axis=0)) != len(points):
                 raise ValueError("Every placement must be distinct")
-        self.hull = cv2.convexHull(fit[:, :2].astype(np.float32))
+        raw_hull = cv2.convexHull(fit[:, :2].astype(np.float32))
         if (
-            cv2.contourArea(self.hull) < 12000
+            cv2.contourArea(raw_hull) < 12000
             or cv2.contourArea(cv2.convexHull(fit[:, 2:].astype(np.float32))) < 0.4
         ):
             raise ValueError("Spread marks across near, far, left and right")
         rect = np.array([self.rectify(u, v) for u, v in fit[:, :2]])
+        # Straight lines on the ground are straight in rectified pixels only.
+        indices = cv2.convexHull(rect.astype(np.float32), returnPoints=False).ravel()
+        self.hull = rect[indices].astype(np.float32)
+        self.corners = fit[indices, :2]
+        self.outline = [
+            [round(x, 2) for x in self.distort(*(a + (b - a) * f))]
+            for a, b in zip(rect[indices], np.roll(rect[indices], -1, axis=0))
+            for f in np.arange(16 if self.radial else 1) / 16
+        ]
         self.H, _ = cv2.findHomography(rect, fit[:, 2:], 0)
         if self.H is None or not np.isfinite(self.H).all():
             raise ValueError("Degenerate survey")
@@ -80,16 +89,13 @@ class Plane:
         # survey or a backwards near/far axis must fail even with zero RMS.
         u0, v0 = fit[:, :2].mean(axis=0)
         x0, y0 = self.project(u0, v0)
-        if (
-            self.project(u0 + 1, v0)[1] >= y0
-            or self.project(u0, v0 + 1)[0] >= x0
-        ):
+        if self.project(u0 + 1, v0)[1] >= y0 or self.project(u0, v0 + 1)[0] >= x0:
             raise ValueError(
                 "Check survey axes. Robot left is positive, forward is positive"
             )
         residual = []
         for u, v, x, y in points:
-            if cv2.pointPolygonTest(self.hull, (float(u), float(v)), False) < 0:
+            if not self.contains((u, v)):
                 raise ValueError("Check marks must be inside the measured area")
             residual.append(math.dist((x, y), self.project(u, v)))
         self.check_errors = residual[-3:]
@@ -104,8 +110,17 @@ class Plane:
         if not self.radial:
             return u, v
         du, dv = u - SIZE[0] / 2, v - SIZE[1] / 2
-        scale = 1 - self.radial * (du**2 + dv**2) / (SIZE[0] / 2)**2
+        scale = 1 - self.radial * (du**2 + dv**2) / (SIZE[0] / 2) ** 2
         return SIZE[0] / 2 + du / scale, SIZE[1] / 2 + dv / scale
+
+    def distort(self, u, v):
+        du, dv = u - SIZE[0] / 2, v - SIZE[1] / 2
+        delta = 4 * self.radial * (du**2 + dv**2) / (SIZE[0] / 2) ** 2
+        factor = 2 / (1 + math.sqrt(1 + delta))
+        return SIZE[0] / 2 + du * factor, SIZE[1] / 2 + dv * factor
+
+    def contains(self, uv):
+        return cv2.pointPolygonTest(self.hull, self.rectify(*uv), False) >= 0
 
     def project(self, u, v):
         return transform(self.H, *self.rectify(u, v))
@@ -114,11 +129,11 @@ class Plane:
         uv = center(det)
         if uv is None:
             return None
-        if cv2.pointPolygonTest(self.hull, uv, False) < 0:
+        if not self.contains(uv):
             # Quantization jitter at a surveyed corner. Never project outside.
             if self.data["format"] != "fuel-plane-2":
                 return None
-            corner = min(self.hull[:, 0], key=lambda pt: math.dist(pt, uv))
+            corner = min(self.corners, key=lambda pt: math.dist(pt, uv))
             if math.dist(corner, uv) > 2:
                 return None
             uv = tuple(map(float, corner))
@@ -156,8 +171,17 @@ class Scene:
         x, y, a = pose
         c, s = math.cos(a), math.sin(a)
         hits = []
+        excluded = {}
         for i, d in enumerate(detections):
             hit = self.plane.hit(i, d)
+            if hit is None and d.get("label") == "fuel":
+                uv = center(d)
+                if uv is None:
+                    excluded[str(i)] = "Need clear single"
+                elif not self.plane.contains(uv):
+                    excluded[str(i)] = "Outside survey"
+                else:
+                    excluded[str(i)] = "Uncertain range"
             if hit:
                 hits.append(
                     Hit(
@@ -171,6 +195,8 @@ class Scene:
         choices = {str(h): rank(tracks, (x, y), h) for h in HORIZONS}
         return {
             "tracks": tracks,
+            "survey": self.plane.outline,
+            "excluded": excluded,
             "choices": choices,
             "pose": list(pose),
             "reason": None,

@@ -454,3 +454,87 @@ def test_radial_survey_and_corner_jitter():
         assert (plane.hit(0, det) is not None) == accepted
     with pytest.raises(ValueError):
         Plane(dict(data, radial=1), "cam")
+
+
+def test_curved_survey_boundary_and_display_reason():
+    data = survey()
+    data.update(format="fuel-plane-2", radial=0.35)
+    for pt in data["points"]:
+        offset = np.array(pt[:2]) - [640, 360]
+        r2 = offset @ offset / 640**2
+        pt[:2] = [640, 360] + offset * 2 / (1 + math.sqrt(1 + 1.4 * r2))
+    plane = Plane(data, "cam")
+    edge = plane.distort(*project(2.99, 0))
+    outside = plane.distort(*project(3.35, 0))
+    assert plane.rectify(*edge) == pytest.approx(project(2.99, 0))
+    assert plane.contains(edge) and not plane.contains(outside)
+    detections = [
+        dict(hit(), bbox_xyxy=[u - 10, v - 10, u + 10, v + 10])
+        for u, v in (edge, outside)
+    ]
+    f = Scene(plane).update(0, detections)
+    assert len(f["tracks"]) == 1
+    assert f["excluded"] == {"1": "Outside survey"}
+    assert len(f["survey"]) > len(plane.corners)
+
+
+def test_replay_counts_unpaired_predictions_and_rejects_changed_inputs():
+    from custom_vision.driveway.compare import compare, freeze, reference
+
+    scene = Scene(Plane(survey(), "cam"))
+    frames = [
+        scene.update(i / 10, [hit(1.4 + i / 10)]) | {"t": i / 10, "origin": True}
+        for i in range(14)
+    ]
+    base = freeze(frames, "A")
+    points = [(1.4 + i / 10, 0.25) for i in range(14)]
+    with pytest.raises(ValueError, match="identical"):
+        compare(frames, "B", base, points)
+    base["rows"][3]["before"] = None
+    table = compare(frames, "A", base, points)
+    assert table[2]["old"] + 1 == table[2]["new"]
+    assert table[2]["paired"] == table[2]["old"]
+    assert table[2]["means"][0] == table[2]["means"][1]
+    assert table[2]["wins"] == 0
+    assert reference([0, 0.2], points, 0.1) is None
+    assert reference([0, 0.1], [None, points[0]], 0.05) is None
+    assert reference([0, 0.1], [(0, 0), (1, 0)], 0.05) is None
+
+
+def test_comparison_recording_and_yellow_reference(tmp_path):
+    import json
+
+    from custom_vision.driveway.compare import (
+        compare,
+        freeze,
+        load_clip,
+        write,
+        yellow_center,
+    )
+
+    plane = Plane(survey(), "cam")
+    rec = Recorder(tmp_path / "roll", "cam", plane, stationary=True)
+    try:
+        for i in range(8):
+            x = 1.5 + i / 10
+            frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+            cv2.circle(frame, tuple(map(round, project(x, 0))), 27, (0, 210, 242), -1)
+            rec.add(
+                frame, i * 100000, [hit(x, 0)], {"rows": [], "link": "off", "epoch": 0}
+            )
+    finally:
+        rec.close()
+    frames, plane, digest = load_clip(rec.path, None)
+    frozen = freeze(frames, digest)
+    path = tmp_path / "frozen.json"
+    write(path, json.dumps(frozen))
+    with pytest.raises(FileExistsError):
+        write(path, "overwrite")
+    _, jpeg = replay(rec.path)
+    points = [yellow_center(jpeg(i), plane) for i in range(len(frames))]
+    assert points[0] == pytest.approx((1.5, 0), abs=0.02)
+    table = compare(frames, digest, frozen, points)
+    assert table[2]["paired"] > 0 and table[3]["paired"] == 0
+    assert table[2]["means"][0] == table[2]["means"][1]
+    with pytest.raises(ValueError, match="Single-ball"):
+        freeze([dict(frames[0], tracks=frames[-1]["tracks"] * 2)], digest)
