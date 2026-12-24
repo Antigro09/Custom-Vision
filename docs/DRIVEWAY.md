@@ -212,3 +212,7 @@ I treated the ball starting left as the rightmost ball after overlap and vice ve
 Retained means at least two direct sightings of the same ID on each side. 11 of 16 paths passed. Four changed IDs. One had only a single confirming sighting afterward. Both IDs passed on 4, 6 and 8. On pass 6 the right-to-left ball also had a brief earlier ID before the overlap. Passing this check doesn't guarantee unbroken tracking.
 
 Of 281 eligible ball checks, 188 had a direct match, 50 had only a nearby prediction and 43 had neither. These samples overlap and use the same image and survey as the tracker. They don't prove physical identity during an occlusion or predict field reliability. The next useful test would use independently marked balls, a second reference camera and a separate scoring run for collisions. Review missed boxes and reacquisition before extending the coasting timeout.
+
+## Can the detector see the ball while it rolls?
+
+I kept the V8 model on the robot. I tested a small [motion fine-tune](FUEL-MOTION-TRIAL.md) offline after seeing boxes drop during fast rolls. The trial found more moving balls in the same room, but it also picked up more false positives in older footage. The paired Inspector lets you switch detectors without moving the video. Keep the generated page private.

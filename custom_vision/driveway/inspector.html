@@ -376,6 +376,9 @@
         padding: 5px;
         font-size: 12px;
       }
+      @media (max-width: 680px) {
+        header:has(#detectors:not([hidden])) { flex-wrap: wrap; height: auto; padding-block: 8px; gap: 6px; }
+      }
       #switch {
         color: var(--ice);
         font-size: 12px;
@@ -530,6 +533,9 @@
       <h1>World Model Inspector</h1>
       <small class="wide">/ &nbsp; TEAM 1086</small>
       <div class="flex"></div>
+      <div hidden class="seg" id="detectors" aria-label="Replay detector">
+        <button id="v8">V8</button><button id="candidate">Motion trial</button>
+      </div>
       <span class="tag sun" id="source"></span
       ><span class="tag wide">Read only</span>
     </header>
@@ -1093,7 +1099,8 @@
       }
       function drawPass(f) {
         const pass = clip.passes[f.passIndex];
-        show("title", "Crossing " + (f.passIndex + 1) + " of " + clip.passes.length);
+        show("title", pass.number ? "Crossing " + pass.number :
+          "Crossing " + (f.passIndex + 1) + " of " + clip.passes.length);
         show("frame", "Frame " + f.sourceFrame + "  ·  " + num(f.sourceTime) + " s");
         show("info", f.offset === 0 ? "Overlap" :
           Math.abs(f.offset) + " frames " + (f.offset < 0 ? "before" : "after") + " overlap");
@@ -1441,18 +1448,49 @@
         toggle();
         $("toggleResults").hidden = false;
         $("toggleResults").onclick = () => {toggle();render()};
-        clip.passes.forEach((pass,i)=>{
-          const btn = document.createElement("button");
-          btn.textContent = i+1;
-          btn.className = pass.lanes.every(l=>l.status==="kept") ? "good" :
-            pass.lanes.some(l=>l.status==="weak") ? "weak" : "";
-          btn.title = "Replay crossing " + (i+1);
-          btn.onclick = () => {jump(pass.start);play(true)};
-          $("passTabs").append(btn);
-        });
-        const kept = clip.passes.flatMap(p => p.lanes).filter(l => l.status === "kept").length;
-        show("note", kept + " / " + 2*clip.passes.length +
-          " paths confirmed. Excerpts only. Counts use separated centers within 10 frames of overlap.");
+        function updatePassTabs() {
+          $("passTabs").replaceChildren();
+          clip.passes.forEach((pass,i)=>{
+            const btn = document.createElement("button");
+            btn.textContent = pass.number ?? i+1;
+            btn.className = pass.lanes.every(l=>l.status==="kept") ? "good" :
+              pass.lanes.some(l=>l.status==="weak") ? "weak" : "";
+            btn.title = "Replay crossing " + btn.textContent;
+            btn.onclick = () => {jump(pass.start);play(true)};
+            $("passTabs").append(btn);
+          });
+          const kept = clip.passes.flatMap(p => p.lanes).filter(l => l.status === "kept").length;
+          show("note", kept + " / " + 2*clip.passes.length +
+            " paths confirmed. Excerpts only. Counts use separated centers within 10 frames of overlap.");
+        }
+        if (clip.baseline) {
+          const runs = {
+            v8: clip.baseline,
+            candidate: {frames: frames.slice(), passes: clip.passes},
+          };
+          runs.v8.frames.forEach((f, i) => f.jpg = frames[i].jpg);
+          $("detectors").hidden = false;
+          function choose(key) {
+            play(false);
+            const run = runs[key], s = clip.scores[key];
+            frames.splice(0, frames.length, ...run.frames);
+            clip.passes = run.passes;
+            selected = frames[pos].tracks[0]?.id ?? 1;
+            for (const name of Object.keys(runs))
+              $(name).setAttribute("aria-pressed", name === key);
+            show("source", "Offline replay");
+            updatePassTabs();
+            show("note", s.tp + " / " + (s.tp+s.fn) + " separated balls found  ·  " + s.fp + " extra boxes  ·  " +
+              s.paths_kept + " / " + (2*run.passes.length) + " paths confirmed  ·  " +
+              s.tight_two_boxes + " / " + s.tight_frames + " close frames with two boxes");
+            render();
+          }
+          $("v8").onclick = () => choose("v8");
+          $("candidate").onclick = () => choose("candidate");
+          choose("candidate");
+        } else {
+          updatePassTabs();
+        }
       }
       horizon(2);
       if (clip.live) {
