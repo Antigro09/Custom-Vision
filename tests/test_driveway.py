@@ -721,3 +721,24 @@ def test_mono_competing_anchor_requires_single_measured_yellow_disk():
         assert not send([fuel, dict(other, **change)])
     fuel["confidence"] = 0.65
     assert not send([fuel, other])
+    from custom_vision.driveway.mono import BallEvidence
+
+    evidence = BallEvidence()
+
+    def repeat(t, img=image, who=4):
+        return packet(
+            plane, 1, t, [fuel, other], [{"id": who, "index": 0}], img, evidence
+        )
+
+    assert [bool(repeat(t)) for t in (1, 50001, 100001, 150001)] == [
+        False,
+        False,
+        False,
+        True,
+    ]
+    assert not repeat(200001, square)
+    assert not repeat(250001)
+    assert not repeat(300001)
+    assert not repeat(350001)
+    assert not repeat(400001, who=5)
+    assert not repeat(600001)

@@ -23,7 +23,7 @@ def binding(plane):
     return int.from_bytes(hashlib.sha256(data).digest()[:6], "big")
 
 
-def _same_ball(plane, frame, fuel, other):
+def _same_ball(plane, frame, fuel, other, confirmed=False):
     """Require independent pixels and scale before resolving competing V8 anchors."""
     from .geometry import center
 
@@ -33,10 +33,10 @@ def _same_ball(plane, frame, fuel, other):
         or frame.shape != (720, 1280, 3)
         or uv is None
         or fuel.get("ambiguous")
-        or fuel["confidence"] < 0.80
+        or fuel["confidence"] < (0.50 if confirmed else 0.80)
         or other.get("class_id") != 1
         or other.get("label") != "robot"
-        or not 0.25 <= other.get("confidence", 0) < 0.35
+        or not 0 <= other.get("confidence", 0) < 0.35
         or other.get("predicted")
         or other.get("temporal_recovery")
         or other.get("ambiguous")
@@ -51,7 +51,7 @@ def _same_ball(plane, frame, fuel, other):
     union = w * h + (r - x) * (s - y) - intersection
     u, v = uv
     if (
-        not 60 <= w <= 165
+        not 32 <= w <= 240
         or not 0.85 <= w / h <= 1.15
         or intersection < 0.80 * union
         or math.hypot((x + r) / 2 - u, (y + s) / 2 - v) > 0.06 * w
@@ -94,28 +94,71 @@ def _same_ball(plane, frame, fuel, other):
         or not 0 < radius <= w * 0.60
         or np.mean((distances - radius) ** 2) > (0.065 * radius) ** 2
         or cv2.contourArea(contour) < 0.90 * math.pi * radius**2
-        or cv2.countNonZero(mask) < 0.62 * w * h
+        or cv2.countNonZero(mask) < 0.90 * math.pi * radius**2
     ):
         return False
-    left_uv, right_uv = (l + cx, v), (l + cx + cw, v)
+    left_uv, right_uv = (l + mx - radius, v), (l + mx + radius, v)
     if not (plane.contains(left_uv) and plane.contains(right_uv)):
         return False
     diameter = math.dist(plane.project(*left_uv), plane.project(*right_uv))
     return 0.125 <= diameter <= 0.175
 
 
-def packet(plane, boot, stamp, detections, tracks, frame=None):
+class BallEvidence:
+    """Count consecutive verified frames, never substitute a previous observation."""
+
+    def __init__(self):
+        self.last = None
+        self.count = 0
+
+    def update(self, plane, frame, stamp, detections, ids):
+        previous = self.last
+        self.last = None
+        if not stamp or len(detections) not in (1, 2) or len(ids) != 1:
+            return False
+        i, track = next(iter(ids.items()))
+        if not 0 <= i < len(detections):
+            return False
+        fuel = detections[i]
+        if len(detections) == 2 and not _same_ball(
+            plane, frame, fuel, detections[1 - i], confirmed=True
+        ):
+            return False
+        hit = plane.hit(i, fuel)
+        if hit is None:
+            return False
+        if fuel.get("ambiguous") or fuel.get("confidence", 0) < 0.50:
+            return False
+        self.last = (stamp, track, hit)
+        if (
+            previous
+            and previous[1] == track
+            and 0 < stamp - previous[0] <= 120_000
+            and math.hypot(hit.x - previous[2].x, hit.y - previous[2].y) <= 0.04
+        ):
+            self.count += 1
+        else:
+            self.count = 1
+        return fuel["confidence"] >= 0.80 or self.count >= 4
+
+
+def packet(plane, boot, stamp, detections, tracks, frame=None, evidence=None):
+    ids = {r["index"]: r["id"] for r in tracks if r["index"] is not None}
+    resolved = (
+        evidence.update(plane, frame, stamp, detections, ids) if evidence else None
+    )
     if not stamp:
         return []
-    ids = {r["index"]: r["id"] for r in tracks if r["index"] is not None}
     row = [binding(plane), boot, stamp]
     for i, d in enumerate(detections):
         if d.get("label") != "fuel":
             if 0 <= d.get("confidence", -1) < 0.25:
                 continue
-            if len(detections) != 2 or not _same_ball(
-                plane, frame, detections[1 - i], d
-            ):
+            if resolved is None:
+                resolved = len(detections) == 2 and _same_ball(
+                    plane, frame, detections[1 - i], d
+                )
+            if not resolved:
                 return []
             continue
         hit = plane.hit(i, d)
@@ -142,12 +185,13 @@ class Sender:
             ntcore.PubSubOptions(periodic=0.01, sendAll=True, keepDuplicates=True)
         )
         self.plane = plane
+        self.evidence = BallEvidence()
         self.boot = secrets.randbelow(2**46) + 1
         print("Practice survey revision", binding(plane), flush=True)
 
     def send(self, us, dets, tracks, frame):
         stamp = self.clock.capture_server_us(self.nt, us)
-        row = packet(self.plane, self.boot, stamp, dets, tracks, frame)
+        row = packet(self.plane, self.boot, stamp, dets, tracks, frame, self.evidence)
         self.pub.set(row)
         return "Mono observations" if row else "Mono held"
 
