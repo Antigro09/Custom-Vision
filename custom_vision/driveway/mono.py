@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import secrets
+import time
 
 import cv2
 import numpy as np
@@ -221,6 +222,16 @@ class Sender:
     def send(self, us, dets, tracks, frame):
         stamp = self.clock.capture_server_us(self.nt, us)
         row = packet(self.plane, self.boot, stamp, dets, tracks, frame, self.evidence)
+        # The practice NT clock can lead the controller by several ms.
+        # Budget from capture, never alter the stamp or delay a negative result.
+        if len(row) > 3:
+            remaining_us = us + 20_000 - time.monotonic_ns() // 1000
+            if 0 < remaining_us <= 20_000:
+                time.sleep(remaining_us / 1e6)
+            if (not self.nt.isConnected() or remaining_us > 20_000
+                    or time.monotonic_ns() // 1000 - us >= 120_000):
+                self.pub.set([])
+                return "Mono held · stale or disconnected"
         self.pub.set(row)
         if row:
             return "Mono observations" if len(row) > 3 else "Mono · no target"

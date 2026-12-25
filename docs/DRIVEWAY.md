@@ -271,3 +271,7 @@ At about 1.77 m forward and 0.24 m right, 48 of 73 camera messages contained a v
 ### Follow-up after moving to 1.63 m
 
 The second label shifted about 6–9 pixels on a ball roughly 78 pixels wide. At this position the box overlap fluctuated around 80% and a previous 85% FUEL score check interrupted confirmation. One disabled sample delivered only 4 of 73 valid readings. With the fitted disk checks above, 293 of 293 messages in a 15-second disabled check contained one target at about 1.626 m forward and 0.180 m right. The Inspector preview is slower than the network stream. Measure continuity from NetworkTables. The real approach and braking still need supervised testing. A separate synthetic 20 Hz test varies both the box offset and confidence while the ball position changes.
+
+### Practice timestamp buffer
+
+The disabled controller log showed some Jetson timestamps a few milliseconds ahead of the robot clock. Positive practice observations now wait until 20 ms after host capture before publication. Processing time counts toward the 20 ms. Empty and invalid results skip the wait. The capture stamp stays unchanged and the 120 ms freshness check still applies. This adds latency to fast positive results and does not correct the underlying clock offset.

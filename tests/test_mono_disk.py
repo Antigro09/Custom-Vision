@@ -89,3 +89,27 @@ def test_bad_current_frame_stops_even_after_lock_and_requires_new_evidence(plane
     assert [bool(observe(plane, history, n)) for n in range(13, 17)] == [
         False, False, False, True
     ]
+
+
+@pytest.mark.parametrize("size,age,wait", [(6, 7000, .013), (6, 25000, 0), (0, 5000, 0), (3, 5000, 0), (6, 125000, 0)])
+def test_publish_buffer_preserves_stamp_and_never_delays_loss(monkeypatch, size, age, wait):
+    from custom_vision.driveway import mono
+    from unittest.mock import Mock
+    source = mono.Sender.__new__(mono.Sender)
+    source.clock = Mock()
+    source.clock.capture_server_us.return_value = 45678
+    source.pub = Mock()
+    source.nt = Mock()
+    source.boot = 45
+    source.plane = source.evidence = None
+    row = [1, 45, 45678, 3, 1.56, -.14][:size]
+    monkeypatch.setattr(mono, "packet", lambda *args: row)
+    clock = Mock()
+    clock.monotonic_ns.return_value = (1000000 + age) * 1000
+    monkeypatch.setattr(mono, "time", clock)
+    source.send(1000000, [], [], None)
+    if wait:
+        clock.sleep.assert_called_once_with(wait)
+    else:
+        clock.sleep.assert_not_called()
+    source.pub.set.assert_called_once_with(row if age < 120000 else [])
