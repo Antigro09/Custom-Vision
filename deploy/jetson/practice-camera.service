@@ -1,0 +1,22 @@
+[Unit]
+Description=1086 surveyed practice camera and local Inspector
+After=local-fs.target nv.service network.target custom-vision.service world-model.service
+RequiresMountsFor=/home/jetsonorin
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=jetsonorin
+SupplementaryGroups=video render
+EnvironmentFile=/etc/default/1086-practice-camera
+ExecStart=/bin/bash /opt/vision/bin/practice-camera
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=78
+KillSignal=SIGINT
+TimeoutStopSec=10
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

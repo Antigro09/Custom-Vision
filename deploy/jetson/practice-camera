@@ -1,0 +1,22 @@
+#!/bin/bash
+# Local calibration and stable device ID are installed separately on this board.
+set -euo pipefail
+: "${PRACTICE_CAMERA:?}" "${PRACTICE_PLANE:?}" "${PLANE_SHA256:?}" "${PREVIEW_ROOT:?}"
+check_profile() {
+    [[ "$PRACTICE_CAMERA" == /dev/v4l/by-id/*-video-index0 &&
+       "$PLANE_SHA256" =~ ^[0-9a-f]{64}$ && -f "$PREVIEW_ROOT/deploy/jetson/driveway.sh" ]] &&
+    printf '%s  %s\n' "$PLANE_SHA256" "$PRACTICE_PLANE" | sha256sum --check --status -
+}
+check_profile || { echo 'Practice profile changed. Verify the survey and bundle.' >&2; exit 78; }
+if [[ ${1:-} == --check ]]; then
+    test -c "$PRACTICE_CAMERA"
+    exit
+fi
+echo 'Waiting for the surveyed USB camera'
+until [[ -c "$PRACTICE_CAMERA" ]] && ! /usr/bin/fuser -s "$PRACTICE_CAMERA"; do
+    sleep 2
+done
+check_profile || exit 78
+exec /bin/bash "$PREVIEW_ROOT/deploy/jetson/driveway.sh" preview \
+    --camera "$PRACTICE_CAMERA" --plane "$PRACTICE_PLANE" \
+    --mono-practice --touch-arc 610 687 113 --port 16817
