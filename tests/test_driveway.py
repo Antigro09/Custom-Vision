@@ -633,3 +633,12 @@ def test_touch_reranks_without_removing_observations():
     near["id"] += 20
     touch.review(0.35, None, f)
     assert f["choices"]["0.5"][0]["id"] == far["id"]
+
+
+def test_measured_gap_rearms_without_counting_border_jitter():
+    from custom_vision.driveway.contact import Touch
+
+    t = Touch((610, 687, 113))
+    for i, y in enumerate([657, 656, 658, 675, 683, 680, 685, 687, 689, 686]):
+        state = t.update(i * 0.05, (600, y, 113))
+        assert state["count"] == int(i >= 8)

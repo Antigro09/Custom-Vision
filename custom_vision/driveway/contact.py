@@ -76,7 +76,7 @@ class Touch:
         if arc and abs(arc[0] - self.u) < 40:
             _, y, r = arc
             touch = y >= self.v - 5 and abs(r - self.r) < 9
-            away = y < self.v - 34
+            away = y < self.v - 20
             self.away = self.away + 1 if away else 0
             self.near = self.near + 1 if touch else 0
             if self.away >= 3:
