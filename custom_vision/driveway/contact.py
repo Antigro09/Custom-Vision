@@ -62,33 +62,63 @@ class Touch:
         self.count = 0
         self.visited = False
         self.ignored = set()
+        self.reset_camera()
+
+    def reset_camera(self):
+        """A new Scene starts a new track ID namespace. Preserve the session total."""
+        self.ignored.clear()
         self.armed = False
-        self.near = 0
-        self.away = 0
-        self.last = None
+        self.near = self.away = 0
+        self.last = self.last_valid = self.away_since = None
 
     def update(self, t, arc):
-        if self.last is not None and not 0 < t - self.last < 0.2:
-            self.armed = False
+        # Count only a release -> approach -> sustained contact transition.
+        # A lost contour interrupts the streak, but can never act as a release.
+        if self.last is not None and t <= self.last:
+            self.reset_camera()
+        if self.last is not None and t - self.last >= 0.2:
             self.near = self.away = 0
         self.last = t
-        state = "No centerline ball"
+        if self.last_valid is None or t - self.last_valid > 1.5:
+            self.armed = False
+
         if arc and abs(arc[0] - self.u) < 40:
+            self.last_valid = t
             _, y, r = arc
-            touch = y >= self.v - 5 and abs(r - self.r) < 9
-            away = y < self.v - 20
+            # Check both center and top rim. A radius wobble alone can shift
+            # the fitted center even while a clipped ball stays against the rail.
+            rim = y - r
+            reference = self.v - self.r
+            touch = y >= self.v - 5 and abs(r - self.r) < 9 and rim >= reference - 10
+            away = y < self.v - 20 and rim < reference - 15
+            if away and not self.away:
+                self.away_since = t
             self.away = self.away + 1 if away else 0
             self.near = self.near + 1 if touch else 0
-            if self.away >= 3:
+            if self.away >= 3 and (not self.count or t - self.away_since >= 0.25):
                 self.armed = True
             if self.near >= 3 and self.armed:
                 self.count += 1
                 self.armed = False
-            state = "Estimated contact" if self.near >= 3 else "Watching front edge"
         else:
-            self.armed = False
             self.near = self.away = 0
-        return {"arc": arc, "state": state, "count": self.count}
+
+        if self.armed:
+            state = "Ready for contact" if self.last_valid == t else "Briefly obscured"
+        elif self.count:
+            state = "Counted · move away to reset"
+        elif self.near >= 3:
+            state = "At edge · move away to start"
+        else:
+            state = "Waiting for a clear gap"
+        return {
+            "arc": arc,
+            "state": state,
+            "count": self.count,
+            "armed": self.armed,
+            "latched": bool(self.count and not self.armed),
+            "contact": self.near >= 3,
+        }
 
     def review(self, t, arc, scene):
         """Drop visited balls from stationary rankings while keeping all boxes visible."""

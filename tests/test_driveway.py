@@ -608,8 +608,10 @@ def test_partial_arc_requires_approach_and_counts_once():
     for i, a in enumerate([arc] * 4 + [far] * 4 + [arc] * 8):
         result = t.update(i * 0.05, a)
         assert result["count"] == int(i >= 10)
-    for i, a in enumerate([far] * 4 + [None] + [arc] * 5):
-        assert t.update(1 + i * 0.05, a)["count"] == 1
+    # A genuine release rearms the counter. A single missed frame on
+    # approach used to discard the release and lose this second crossing.
+    for i, a in enumerate([far] * 8 + [None] + [arc] * 5):
+        assert t.update(1 + i * 0.05, a)["count"] == 1 + int(i >= 11)
     cv2.circle(img, (850, 687), 113, (0, 210, 230), -1)
     assert outline(img) is None
 
@@ -642,3 +644,42 @@ def test_measured_gap_rearms_without_counting_border_jitter():
     for i, y in enumerate([657, 656, 658, 675, 683, 680, 685, 687, 689, 686]):
         state = t.update(i * 0.05, (600, y, 113))
         assert state["count"] == int(i >= 8)
+
+
+def test_measured_touch_survives_brief_hand_occlusion_and_latches():
+    from custom_vision.driveway.contact import Touch
+
+    t = Touch((610, 687, 113))
+    away = (596, 657, 114)
+    held = (611, 693, 118)
+    for i in range(8):
+        status = t.update(i / 20, away)
+    assert status["armed"]
+    for i in range(8, 28):
+        assert t.update(i / 20, None)["armed"]
+    for i in range(28, 628):
+        result = t.update(i / 20, held if i < 36 or i % 11 else None)
+        assert result["count"] == int(i >= 30)
+    assert result["latched"] and not result["armed"]
+    for i, a in enumerate(
+        [away] * 4 + [held] * 10 + [(610, 660, 85)] * 30 + [held] * 10
+    ):
+        assert t.update(32 + i / 20, a)["count"] == 1
+
+
+def test_loss_timeout_and_restart_require_new_observed_release():
+    from custom_vision.driveway.contact import Touch
+
+    t = Touch((610, 687, 113))
+    away, held = (596, 657, 114), (611, 693, 118)
+    for i, a in enumerate([away] * 6 + [None] * 40 + [held] * 10):
+        result = t.update(i / 20, a)
+    assert result["count"] == 0 and not result["armed"]
+    for i, a in enumerate([away] * 8 + [held] * 10):
+        result = t.update(3 + i / 20, a)
+    assert result["count"] == 1
+    t.ignored.add(1)
+    t.reset_camera()
+    assert not t.ignored
+    for i in range(20):
+        assert t.update(i / 20, held)["count"] == 1

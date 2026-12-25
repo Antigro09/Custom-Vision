@@ -200,6 +200,8 @@ def preview(args):
             try:
                 with camera(args.camera) as read:
                     scene = Scene(plane)
+                    if touch:
+                        touch.reset_camera()
                     last = -1.0
                     while True:
                         frame, us, dets, _ = read()
