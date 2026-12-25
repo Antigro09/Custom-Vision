@@ -292,3 +292,17 @@ PYTHONPATH=.:../FRC-World-Model .venv/bin/python -m scripts.check_mono_replay \
 ```
 
 Counts use the boxes saved with the clip and the stored JPEGs. Many clips omit raw candidates below the reporting threshold, so the audit can only count candidates actually recorded. Use the same clips and calibration in each checkout when comparing revisions. Each 50% or displaced-box check starts with the same history as its recorded frame, including any established lock. The altered inputs never change subsequent observations.
+
+### Disabled validation at the same placement
+
+The robot was stationary. Each network check lasted four minutes and used the same webcam and ball placement. These were consecutive live samples with different lighting and noise realizations, so the counts are observations of this setup rather than paired accuracy scores.
+
+| Camera version | Packets with one ball | Empty packets |
+| --- | ---: | ---: |
+| Direct box comparison, including initial controller clock sync | 4,715 | 27 |
+| Added high-saturation retry for irregular contours | 4,741 | 60 |
+| Added local shadow check for the lower edge | 4,801 | 0 |
+
+The middle run had more empty packets. The retained reasons showed 13 aspect-ratio failures and one roundness failure after initial confirmation. That led to measuring the lower edge separately. In the last run the ball was about 1.887 m forward and 0.066 m right. Aim error was roughly −2°. The requested turn remained zero while disabled.
+
+The controller had its own brief interruption during the last run. A 110 ms interval between loop starts coincided with a large log download, followed by automatic reseeding and three MONO_LOST samples while pose history refilled. All camera packets were still present. During a separate 95-second observation at the end of that same run, the controller stayed in MONO_HOLD on 1,640 dashboard reads, with 1,894 valid camera packets. Avoid bulk log transfers while driving. The checks exclude physical turning, braking, moving targets, and obstacle clearance.
