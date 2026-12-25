@@ -742,3 +742,29 @@ def test_mono_competing_anchor_requires_single_measured_yellow_disk():
     assert not repeat(350001)
     assert not repeat(400001, who=5)
     assert not repeat(600001)
+
+
+def test_mono_uncertainty_does_not_drop_a_stable_approach_at_185cm():
+    from types import SimpleNamespace
+    from custom_vision.driveway.mono import packet, uncertainty_limit
+
+    plane = Plane(survey(), "cam")
+    tracks = [{"id": 4, "index": 0}]
+    obs = SimpleNamespace(x=1.847, y=-0.283, sigma=0.06089)
+    plane.hit = lambda i, d: obs
+    for x in (1.94, 1.851, 1.850, 1.849, 1.847, 1.846, 1.8):
+        obs.x = x
+        assert len(packet(plane, 42, 123456, [hit()], tracks)) == 6
+    for x, sigma in (
+        (0.95, 0.0601),
+        (1.35, 0.0601),
+        (1.60, 0.076),
+        (1.85, 0.091),
+        (2.5, 0.091),
+        (1.847, float("nan")),
+    ):
+        obs.x, obs.sigma = x, sigma
+        assert not packet(plane, 42, 123456, [hit()], tracks)
+    for cm in range(50, 300):
+        delta = uncertainty_limit((cm + 1) / 100) - uncertainty_limit(cm / 100)
+        assert 0 <= delta <= 0.000601

@@ -142,6 +142,12 @@ class BallEvidence:
         return fuel["confidence"] >= 0.80 or self.count >= 4
 
 
+def uncertainty_limit(forward_m):
+    """Keep the tight near-stop budget and the far cap without a step at 1.85 m."""
+    # Interpolate from the surveyed 1.35 m check point to the far budget.
+    return 0.060 + 0.030 * min(1.0, max(0.0, (forward_m - 1.35) / 0.50))
+
+
 def packet(plane, boot, stamp, detections, tracks, frame=None, evidence=None):
     ids = {r["index"]: r["id"] for r in tracks if r["index"] is not None}
     resolved = (
@@ -165,7 +171,7 @@ def packet(plane, boot, stamp, detections, tracks, frame=None, evidence=None):
         if (
             hit is None
             or i not in ids
-            or hit.sigma > (0.06 if hit.x <= 1.85 else 0.09)
+            or not 0 <= hit.sigma <= uncertainty_limit(hit.x)
             or d["confidence"] < 0.50
         ):
             return []

@@ -252,3 +252,11 @@ The installed practice-camera.service runs the surveyed single-ball preview as t
 Use systemctl status practice-camera and journalctl -u practice-camera on the board. With the robot disabled, run sudo systemctl disable --now practice-camera before changing mounts or retiring this webcam. Recheck calibration after moving it. A full battery swap resets both boards. If only the camera restarts while the roboRIO stays powered, press and release B while disabled to accept the new camera session and clear practice memory. Verify OriginSet, MONO_HOLD and a positive target distance.
 
 For a new installation on the same desktop layout, install deploy/jetson/practice-camera as /opt/vision/bin/practice-camera and the sibling service file under /etc/systemd/system. The local /etc/default/1086-practice-camera file supplies PRACTICE_CAMERA (absolute by-id path), PRACTICE_PLANE (absolute survey path), PLANE_SHA256 and PREVIEW_ROOT (extracted 1086-inspector path). Use the measured mount and contact arc for this rig only. Run sudo systemctl daemon-reload and sudo systemctl enable --now practice-camera while disabled. The Mac only needs an SSH forward to view the Inspector.
+
+### Why NextForwardM dropped to −1 during an approach
+
+After about 11 cm of travel the target crossed 1.85 m forward. The old Jetson filter instantly tightened its allowed position uncertainty from 9 to 6 cm. At 1.847 m the estimate was 6.09 cm, so even a visible ball produced an empty packet. The roboRIO stopped and reported MONO_LOST. A value of −1 means there is no accepted target.
+
+The limit now increases linearly from 6 cm at 1.35 m to 9 cm at 1.85 m and stays constant outside that interval. This allows more uncertainty in the middle of the approach. The near-stop limit, target freshness and release-to-stop behavior are unchanged.
+
+A projection sweep using the measured camera calibration sampled 1,001 positions from the stopped pose to the 0.95 m stopping distance. The old uncertainty test rejected 143 positions and the new one rejected zero. This checks geometry only. The stationary camera recovered the target after the service restart and disabled B reset. A moving approach still needs separate validation.
