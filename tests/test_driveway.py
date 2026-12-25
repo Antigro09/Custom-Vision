@@ -683,3 +683,41 @@ def test_loss_timeout_and_restart_require_new_observed_release():
     assert not t.ignored
     for i in range(20):
         assert t.update(i / 20, held)["count"] == 1
+
+
+def test_mono_competing_anchor_requires_single_measured_yellow_disk():
+    from custom_vision.driveway.mono import packet
+
+    # Survey at 1.5 mm per pixel, 100 px across a 15 cm ball.
+    data = survey()
+    data["points"] = [[640 - y * 660, 650 - x * 180, x, y] for x, y in cli.MARKS]
+    plane = Plane(data, "cam")
+    fuel = dict(hit(), bbox_xyxy=[590, 330, 690, 430])
+    other = dict(fuel, label="robot", class_id=1, confidence=0.28)
+    image = np.zeros((720, 1280, 3), np.uint8)
+    cv2.circle(image, (640, 380), 50, (0, 200, 245), -1)
+
+    def send(boxes, frame=image):
+        tracks = [{"id": 4, "index": boxes.index(fuel)}] if fuel in boxes else []
+        return packet(plane, 1, 100, boxes, tracks, frame)
+
+    assert len(send([fuel, other])) == 6
+    assert send([other, fuel]) == send([fuel])
+    assert not send([fuel, other], None)
+    assert not send([fuel, other], np.zeros_like(image))
+    square = np.zeros_like(image)
+    square[330:430, 590:690] = (0, 200, 245)
+    assert not send([fuel, other], square)
+    assert not send([fuel, other, dict(other)])
+    for change in [
+        dict(confidence=0.35),
+        dict(temporal_recovery=True),
+        dict(predicted=True),
+        dict(bbox_xyxy=[598, 330, 698, 430]),
+        dict(bbox_xyxy=[420, 280, 800, 585]),
+        dict(bbox_xyxy=[730, 330, 830, 430]),
+        dict(confidence=float("nan")),
+    ]:
+        assert not send([fuel, dict(other, **change)])
+    fuel["confidence"] = 0.65
+    assert not send([fuel, other])

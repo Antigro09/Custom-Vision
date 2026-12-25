@@ -210,7 +210,7 @@ def preview(args):
                         t = (us - start) / 1e6
                         estimate = scene.update(t, dets)
                         link = (
-                            sender.send(us, dets, estimate["tracks"])
+                            sender.send(us, dets, estimate["tracks"], frame)
                             if sender
                             else "off"
                         )

@@ -2,11 +2,18 @@
 
 import hashlib
 import json
+import math
 import secrets
+
+import cv2
+import numpy as np
 
 from custom_vision.nt_clock import NtClockAdapter
 
 TOPIC = "/Kitbot/Practice/MonoV1"
+
+
+_KERNEL = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
 
 
 def binding(plane):
@@ -16,14 +23,99 @@ def binding(plane):
     return int.from_bytes(hashlib.sha256(data).digest()[:6], "big")
 
 
-def packet(plane, boot, stamp, detections, tracks):
+def _same_ball(plane, frame, fuel, other):
+    """Require independent pixels and scale before resolving competing V8 anchors."""
+    from .geometry import center
+
+    uv = center(fuel)
+    if (
+        frame is None
+        or frame.shape != (720, 1280, 3)
+        or uv is None
+        or fuel.get("ambiguous")
+        or fuel["confidence"] < 0.80
+        or other.get("class_id") != 1
+        or other.get("label") != "robot"
+        or not 0.25 <= other.get("confidence", 0) < 0.35
+        or other.get("predicted")
+        or other.get("temporal_recovery")
+        or other.get("ambiguous")
+    ):
+        return False
+    a, b, c, d = fuel["bbox_xyxy"]
+    x, y, r, s = other.get("bbox_xyxy") or (0, 0, 0, 0)
+    if not (0 < x < r < 1280 and 0 < y < s < 720):
+        return False
+    w, h = c - a, d - b
+    intersection = max(0, min(c, r) - max(a, x)) * max(0, min(d, s) - max(b, y))
+    union = w * h + (r - x) * (s - y) - intersection
+    u, v = uv
+    if (
+        not 60 <= w <= 165
+        or not 0.85 <= w / h <= 1.15
+        or intersection < 0.80 * union
+        or math.hypot((x + r) / 2 - u, (y + s) / 2 - v) > 0.06 * w
+        or not plane.contains(uv)
+    ):
+        return False
+
+    # Inspect the current frame only. A yellow disk must fill the box with
+    # a complete rim and the correct diameter on the measured center plane.
+    pad = round(w * 0.25)
+    l, t = int(a) - pad, int(b) - pad
+    right, bottom = int(c) + pad, int(d) + pad
+    if l < 0 or t < 0 or right > 1280 or bottom > 720:
+        return False
+    crop = cv2.medianBlur(frame[t:bottom, l:right], 5)
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, (12, 105, 70), (38, 255, 255))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, _KERNEL)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, _KERNEL)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    shapes = [q for q in contours if cv2.contourArea(q) > 0.04 * w * h]
+    if len(shapes) != 1:
+        return False
+    contour = shapes[0]
+    cx, cy, cw, ch = cv2.boundingRect(contour)
+    # A handful of noisy carpet pixels can shift a minimum enclosing circle.
+    # Check the entire rim against a circle around the fitted center instead.
+    if len(contour) < 5:
+        return False
+    (mx, my), _, _ = cv2.fitEllipse(contour)
+    distances = np.hypot(contour[:, 0, 0] - mx, contour[:, 0, 1] - my)
+    radius = float(np.median(distances))
+    if (
+        min(cx, cy) <= 0
+        or cx + cw >= mask.shape[1]
+        or cy + ch >= mask.shape[0]
+        or not 0.89 <= cw / ch <= 1.12
+        or not 0.85 * w <= cw <= 1.16 * w
+        or math.hypot(mx + l - u, my + t - v) > 0.10 * w
+        or not 0 < radius <= w * 0.60
+        or np.mean((distances - radius) ** 2) > (0.065 * radius) ** 2
+        or cv2.contourArea(contour) < 0.90 * math.pi * radius**2
+        or cv2.countNonZero(mask) < 0.62 * w * h
+    ):
+        return False
+    left_uv, right_uv = (l + cx, v), (l + cx + cw, v)
+    if not (plane.contains(left_uv) and plane.contains(right_uv)):
+        return False
+    diameter = math.dist(plane.project(*left_uv), plane.project(*right_uv))
+    return 0.125 <= diameter <= 0.175
+
+
+def packet(plane, boot, stamp, detections, tracks, frame=None):
     if not stamp:
         return []
     ids = {r["index"]: r["id"] for r in tracks if r["index"] is not None}
     row = [binding(plane), boot, stamp]
     for i, d in enumerate(detections):
         if d.get("label") != "fuel":
-            if d.get("confidence", 0) >= 0.25:
+            if 0 <= d.get("confidence", -1) < 0.25:
+                continue
+            if len(detections) != 2 or not _same_ball(
+                plane, frame, detections[1 - i], d
+            ):
                 return []
             continue
         hit = plane.hit(i, d)
@@ -53,9 +145,9 @@ class Sender:
         self.boot = secrets.randbelow(2**46) + 1
         print("Practice survey revision", binding(plane), flush=True)
 
-    def send(self, us, dets, tracks):
+    def send(self, us, dets, tracks, frame):
         stamp = self.clock.capture_server_us(self.nt, us)
-        row = packet(self.plane, self.boot, stamp, dets, tracks)
+        row = packet(self.plane, self.boot, stamp, dets, tracks, frame)
         self.pub.set(row)
         return "Mono observations" if row else "Mono held"
 
