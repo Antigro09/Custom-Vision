@@ -160,13 +160,22 @@ def test_app_path_requires_real_clock_and_keeps_fuel(monkeypatch, tmp_path):
     raw[0, 5, 1] = 0.205
     nxt = camera.process(frame, captured=3.06)
     assert first[0] == nxt[0] and first[0]["label"] == "fuel"
-    assert (
-        nxt[1]["robot_track_id"] == first[1]["robot_track_id"]
-        and nxt[1]["temporal_recovery"]
-    )
+    assert nxt == [first[0]]
+    recovered, = camera.unconfirmed_robots
+    assert recovered["robot_track_id"] == first[1]["robot_track_id"]
+    assert recovered["temporal_recovery"]
     raw[0, 5, 1] = 0
     assert camera.process(frame, captured=3.09) == [first[0]]
+    assert not camera.unconfirmed_robots
     assert net.forward.call_count == 4
+    for tracked in (True, False):
+        if not tracked:
+            camera.robot_tracks = None
+        for i, score in enumerate((0.499, 0.50, 0.51)):
+            raw[0, 5, 1] = score
+            result = camera.process(frame, captured=4.0 + i * .03)
+            assert first[0] in result
+            assert len(result) == (2 if score >= 0.50 else 1)
     camera.close()
 
 

@@ -23,6 +23,12 @@ def binding(plane):
     return int.from_bytes(hashlib.sha256(data).digest()[:6], "big")
 
 
+def _anchor_offset(first, second):
+    a, b, c, d = first
+    x, y, r, s = second
+    return math.hypot(x + r - a - c, y + s - b - d) / (2 * (c - a))
+
+
 def _same_ball(plane, frame, fuel, other, confirmed=False):
     """Require independent pixels and scale before resolving competing V8 anchors."""
     from .geometry import center
@@ -36,7 +42,7 @@ def _same_ball(plane, frame, fuel, other, confirmed=False):
         or fuel["confidence"] < (0.50 if confirmed else 0.80)
         or other.get("class_id") != 1
         or other.get("label") != "robot"
-        or not 0 <= other.get("confidence", 0) < 0.35
+        or not 0 <= other.get("confidence", -1) < 0.50
         or other.get("predicted")
         or other.get("temporal_recovery")
         or other.get("ambiguous")
@@ -50,11 +56,16 @@ def _same_ball(plane, frame, fuel, other, confirmed=False):
     intersection = max(0, min(c, r) - max(a, x)) * max(0, min(d, s) - max(b, y))
     union = w * h + (r - x) * (s - y) - intersection
     u, v = uv
+    offset = _anchor_offset(fuel["bbox_xyxy"], other["bbox_xyxy"])
+    # A weak second anchor can jitter several pixels on a distant ball.
+    # Resolve extra offset only with a stable track and tighter optical fit.
+    strict = offset > 0.06 or other["confidence"] >= 0.35
     if (
         not 32 <= w <= 240
         or not 0.85 <= w / h <= 1.15
         or intersection < 0.80 * union
-        or math.hypot((x + r) / 2 - u, (y + s) / 2 - v) > 0.06 * w
+        or offset > 0.10
+        or (strict and (not confirmed or fuel["confidence"] < 0.85))
         or not plane.contains(uv)
     ):
         return False
@@ -90,7 +101,7 @@ def _same_ball(plane, frame, fuel, other, confirmed=False):
         or cy + ch >= mask.shape[0]
         or not 0.89 <= cw / ch <= 1.12
         or not 0.85 * w <= cw <= 1.16 * w
-        or math.hypot(mx + l - u, my + t - v) > 0.10 * w
+        or math.hypot(mx + l - u, my + t - v) > (0.03 if strict else 0.10) * w
         or not 0 < radius <= w * 0.60
         or np.mean((distances - radius) ** 2) > (0.065 * radius) ** 2
         or cv2.contourArea(contour) < 0.90 * math.pi * radius**2
@@ -120,26 +131,29 @@ class BallEvidence:
         if not 0 <= i < len(detections):
             return False
         fuel = detections[i]
-        if len(detections) == 2 and not _same_ball(
-            plane, frame, fuel, detections[1 - i], confirmed=True
-        ):
-            return False
         hit = plane.hit(i, fuel)
         if hit is None:
             return False
         if fuel.get("ambiguous") or fuel.get("confidence", 0) < 0.50:
             return False
-        self.last = (stamp, track, hit)
-        if (
+        continuous = (
             previous
             and previous[1] == track
             and 0 < stamp - previous[0] <= 120_000
             and math.hypot(hit.x - previous[2].x, hit.y - previous[2].y) <= 0.04
-        ):
-            self.count += 1
-        else:
-            self.count = 1
-        return fuel["confidence"] >= 0.80 or self.count >= 4
+        )
+        strict = False
+        if len(detections) == 2:
+            other = detections[1 - i]
+            if not _same_ball(plane, frame, fuel, other, confirmed=True):
+                return False
+            strict = (
+                _anchor_offset(fuel["bbox_xyxy"], other["bbox_xyxy"]) > 0.06
+                or other["confidence"] >= 0.35
+            )
+        self.last = (stamp, track, hit)
+        self.count = self.count + 1 if continuous else 1
+        return (not strict and fuel["confidence"] >= 0.80) or self.count >= 4
 
 
 def uncertainty_limit(forward_m):

@@ -719,9 +719,28 @@ def test_mono_competing_anchor_requires_single_measured_yellow_disk():
         dict(confidence=float("nan")),
     ]:
         assert not send([fuel, dict(other, **change)])
+    from custom_vision.driveway.mono import BallEvidence
+
+    jitter = dict(other, bbox_xyxy=[598, 330, 698, 430])
+    history = BallEvidence()
+    def check(t, box, img=image, who=4):
+        return packet(plane, 1, t, [fuel, box], [{"id": who, "index": 0}], img, history)
+    assert [bool(check(t, jitter)) for t in (1, 50001, 100001, 150001)] == [
+        False, False, False, True
+    ]
+    assert check(250001, jitter)
+    assert not check(300001, jitter, who=5)
+    for t in range(350001, 500002, 50000):
+        assert check(t, other)
+    assert not check(550001, jitter, square)
+    weak = dict(other, confidence=0.499)
+    assert [bool(check(t, weak)) for t in (600001, 650001, 700001, 750001)] == [
+        False, False, False, True
+    ]
+    assert not check(800001, dict(other, confidence=0.50))
+    assert not check(850001, dict(weak, bbox_xyxy=[730, 330, 830, 430]))
     fuel["confidence"] = 0.65
     assert not send([fuel, other])
-    from custom_vision.driveway.mono import BallEvidence
 
     evidence = BallEvidence()
 

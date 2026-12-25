@@ -147,3 +147,7 @@ preserves working CUDA/TensorRT/PyTorch. Python 3.10 and the installed compatibl
 PyNTCore provide NT4; a Python upgrade is unnecessary for this implementation.
 Real calibration, datasets, model binaries, builds and credentials are ignored by Git.
 [PROJECT_MEMORY.md](PROJECT_MEMORY.md) preserves team decisions for future work.
+
+### Robot detection confidence
+
+Custom Vision reports a robot only at confidence ≥ 0.50 across live object pipelines, including temporal recovery. A higher configured threshold can still apply. The shared decoder retains lower scores internally to associate tracks and preserve FUEL sensitivity. A weak box cannot produce a robot depth observation. In single-camera practice, unresolved evidence can still stop an approach. Independent depth obstacle checks remain active where configured. Lower recall for blurred or partially hidden robots is possible. Historical detector benchmarks use their original thresholds.

@@ -3,6 +3,8 @@
 import math
 from dataclasses import dataclass
 
+# Publication floor. Lower scores can support internal association only.
+ROBOT_OUTPUT_MIN = 0.50
 STRONG = 0.25
 ROBOT_MIN = 0.235
 IMMEDIATE = 0.28

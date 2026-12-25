@@ -49,10 +49,12 @@ def camera(device):
                 if not ok or frame is None or frame.shape != (720, 1280, 3):
                     raise RuntimeError("Camera disconnected or changed resolution")
                 t = cap.last_capture_monotonic
+                detections = detector.process(frame, captured=t)
+                read.uncertain = getattr(detector, "unconfirmed_robots", [])
                 return (
                     frame,
                     round(t * 1e6),
-                    detector.process(frame, captured=t),
+                    detections,
                     cap.dropped_frames,
                 )
 
@@ -210,7 +212,7 @@ def preview(args):
                         t = (us - start) / 1e6
                         estimate = scene.update(t, dets)
                         link = (
-                            sender.send(us, dets, estimate["tracks"], frame)
+                            sender.send(us, dets + read.uncertain, estimate["tracks"], frame)
                             if sender
                             else "off"
                         )

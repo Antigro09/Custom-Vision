@@ -10,6 +10,8 @@ import time
 import cv2
 import numpy as np
 
+from .robot_tracks import ROBOT_OUTPUT_MIN
+
 
 @dataclass(frozen=True)
 class LetterboxTransform:
@@ -467,6 +469,7 @@ class ObjectPipeline:
         return values.astype(np.uint8)
 
     def process(self, frame_bgr: np.ndarray, *, captured: float | None = None) -> list[dict]:
+        self.unconfirmed_robots = []
         started = time.perf_counter()
         if not isinstance(frame_bgr, np.ndarray) or frame_bgr.dtype != np.uint8 or frame_bgr.ndim not in (2, 3) or min(frame_bgr.shape[:2]) <= 0:
             raise ValueError("ObjectPipeline.process requires a nonempty uint8 grayscale [H,W] or BGR [H,W,3] image.")
@@ -590,6 +593,15 @@ class ObjectPipeline:
                 self.last_timings["refine_ms"] = (time.perf_counter()-tick)*1000
         if self.robot_tracks is not None:
             detections = self.robot_tracks.update(detections, weak_robots, captured, (width, height))
+        # Apply after every decoder and temporal recovery. Keep uncertain
+        # evidence private to the current frame for the practice stop check.
+        self.unconfirmed_robots = [
+            d for d in detections if d.get("label") == "robot"
+            and not ROBOT_OUTPUT_MIN <= d.get("confidence", -1) <= 1
+        ]
+        if self.unconfirmed_robots:
+            detections = [d for d in detections if d.get("label") != "robot"
+                          or ROBOT_OUTPUT_MIN <= d.get("confidence", -1) <= 1]
         if self._calibration is not None and detections:
             matrix, distortion, _size = self._calibration
             centers = np.asarray([detection["center"] for detection in detections], dtype=np.float64).reshape(-1, 1, 2)

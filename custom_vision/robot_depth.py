@@ -2,7 +2,7 @@
 
 import math
 
-from .robot_tracks import STRONG, overlap
+from .robot_tracks import ROBOT_OUTPUT_MIN, overlap
 
 FRAME = "robot_relative_at_capture_wpilib_nwu"
 
@@ -23,7 +23,7 @@ def attach_faces(detections, regions):
             or d.get("temporal_recovery") is not False
             or type(d.get("robot_track_id")) is not int
             or d["robot_track_id"] <= 0
-            or not STRONG <= d["confidence"] <= 1
+            or not ROBOT_OUTPUT_MIN <= d["confidence"] <= 1
         ):
             continue
         i = candidates[0]
