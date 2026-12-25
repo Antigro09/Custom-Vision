@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1086 · OAK-D S2 mount calculator</title>
+<style>
+:root{--teal:#006956;--ink:#142631;--faint:#526575;--line:#ccd6d9;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}body{font:15px/1.45 system-ui,sans-serif;color:var(--ink);background:#f4f6f5;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1390px;width:95%;margin:auto;padding:26px 0}header,.row,.presets,.legend,.metric,.ranges{display:flex;align-items:center;gap:12px}
+header,.row{justify-content:space-between}header{margin-bottom:18px;flex-wrap:wrap}
+small{font:600 12px var(--mono);color:var(--teal);letter-spacing:.07em;text-transform:uppercase}
+h1{font-size:clamp(23px,2.6vw,33px);font-weight:580;letter-spacing:-.04em;margin:2px 0}
+h2{font-size:17px;font-weight:600;letter-spacing:-.015em;margin:0}
+p{margin:6px 0 12px;color:var(--faint);font-size:14px}
+button,input{font:inherit;border-radius:5px;border:1px solid #b3c3c9;color:inherit;background:white;padding:6px 10px}
+button{cursor:pointer;font-size:14px;font-weight:550}button[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+button:hover{border-color:var(--teal)}:focus-visible{outline:3px solid #23bc96;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,27%);gap:18px;align-items:start}
+article,aside{background:white;border-radius:9px;overflow:hidden;border:1px solid var(--line);min-width:0}
+.metric{padding:17px 20px;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.metric div,.ranges div{color:var(--faint);font-size:13px}
+.metric output,.ranges output{display:block;color:var(--ink);font-size:24px;font-weight:570;line-height:1.2;letter-spacing:-.03em}
+.metric output#pitch{color:var(--teal);font-size:33px}
+.diagram{background:#10232e;overflow:auto}
+svg{display:block;width:100%;min-width:650px;font:15px var(--mono);fill:#d8e4ec}
+.legend{flex-wrap:wrap;gap:8px 19px;padding:7px 18px 13px;background:#10232e;color:#dde7ec;font-size:13px}
+.legend i{display:inline-block;vertical-align:middle;width:13px;height:10px;background:#245d59;margin-right:6px;border-radius:2px}
+.legend span:nth-child(2) i{background:#ffe294;height:3px;width:17px}
+.legend span:nth-child(3) i{background:repeating-linear-gradient(120deg,#523b33 0 3px,#e6a184 3px 4px)}
+.ranges{padding:17px 20px 10px;justify-content:space-between;flex-wrap:wrap}
+.ranges output{font-size:21px;margin-top:3px}
+.note{padding:2px 20px 6px}
+aside{padding:18px}
+.control{margin:14px 0}
+label{font-size:14px}
+b{font-weight:600}
+label b{color:var(--teal);font:600 15px var(--mono);padding-right:6px}
+input[type=number]{width:79px;padding:5px 3px 5px 6px;text-align:right;font:15px var(--mono)}
+input[type=range]{width:100%;accent-color:var(--teal);cursor:pointer;padding:0;margin:8px 0 0}
+#matrix{border-top:1px solid var(--line);padding-top:14px}
+#matrix .row{margin-top:9px}
+#error{background:#fff4ec;border-left:3px solid #b94b10;padding:7px 12px;color:#8c350c;margin:10px 0}
+#clearance{font-weight:500;color:#96531e;margin-bottom:6px}
+details{color:var(--faint);font-size:14px;margin-top:16px}
+summary{color:var(--ink);font-weight:550;cursor:pointer}
+code{font:14px/1.6 var(--mono);color:var(--teal)}a{color:var(--teal)}
+footer{padding-top:10px;color:var(--faint);font-size:13px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:18px}#matrix{padding:0;border:0}.control{margin:9px 0}}
+@media(max-width:650px){main{padding:14px 0}.grid{gap:10px}header{gap:8px;margin-bottom:12px}
+ .presets{gap:6px}button{font-size:13px;padding:7px 9px}
+ aside{display:block;padding:13px}#matrix{border-top:1px solid var(--line);padding-top:12px}
+ .metric,.ranges{padding:12px;display:grid;grid-template-columns:1fr 1fr}
+ .ranges>div:first-child{grid-column:span 2}.note{padding:0 12px}svg{min-width:570px}
+ .metric output,.ranges output{font-size:19px}.metric output#pitch{font-size:25px}
+ .legend{font-size:12px;gap:7px;padding:10px}
+}
+</style>
+<main>
+<header>
+ <div><small>1086 · OAK-D S2 fixed focus</small><h1>Camera pitch at the front rail</h1></div>
+ <div class="presets"><button id="front">Front mount</button><button id="under">Underslung</button><button id="reset">Reset all</button></div>
+</header>
+<div class="grid">
+<article>
+ <div class="metric" aria-live="polite">
+  <div>Pitch down · row <span id="rowLabel">704</span><output id="pitch"></output></div>
+  <div>Minimum · row 719<output id="minimum"></output></div>
+  <div>Lens setback D<output id="setback"></output></div>
+  <div>Lens above rail H<output id="height"></output></div>
+ </div>
+ <div class="diagram">
+  <svg id="view" viewBox="0 0 940 425" role="img" aria-label="Scaled side view of the 27 inch chassis, the upper crossbar, RGB optical center, front rail and unobstructed camera rays. Forward is right."></svg>
+ </div>
+ <div class="legend"><span><i></i>RGB view</span><span><i></i>Optical axis</span><span><i></i>Rail shadow</span></div>
+ <div class="ranges">
+  <div>Near floor · beyond front<output id="near"></output></div>
+  <div>Far floor · beyond front<output id="far"></output></div>
+  <div>Far at rail height<output id="level"></output></div>
+ </div>
+ <div class="note">
+  <p id="rangeInfo"></p>
+  <p id="clearance"></p>
+  <p>These are centerline sightlines. Check stereo overlap, focus, floor clearance and valid depth with the actual camera. The RGB edge alone cannot establish detection range.</p>
+ </div>
+</article>
+<aside>
+ <div>
+  <div class="row"><h2>Mount geometry</h2><small>Inches</small></div>
+  <p>Measure the RGB optical center at the proposed angle, relative to the upper tube.</p>
+  <div id="controls"></div>
+  <p>Negative E moves the lens rearward. Negative Z lowers it. R is an example until measured.</p>
+ </div>
+ <div id="matrix">
+  <h2>RGB projection · 1280 × 720</h2>
+  <p>Replace the estimates with the effective intrinsics of the undistorted stream.</p>
+  <div class="row"><label for="fy">Vertical focal length, px</label><input type="number" min="200" max="5000" step="any" id="fy" value="931.2"></div>
+  <div class="row"><label for="cy">Principal point y, px</label><input type="number" min="1" max="718" step="any" id="cy" value="359.5"></div>
+  <div class="row"><label for="row">Rail pixel row</label><input type="number" id="row" min="1" max="719" step="1" value="704"></div>
+  <p id="edgeInfo"></p>
+  <p id="error" role="alert" hidden></p>
+ </div>
+</aside>
+</div>
+<details>
+ <summary>How the dimensions and angles work</summary>
+ <p>The front face of the crossbar is 10 in behind the robot’s front edge. Its top is 15 in above the top of the front rail. The front edge is the top leading corner of that rail. The gray structure illustrates those datums. Hardware outlines and tube sizes are schematic.</p>
+ <p><code>D = 10 − E &nbsp;·&nbsp; H = 15 + Z</code><br>
+ <code>pitch(row) = atan2(H, D) − atan((row − cy) / fy)</code></p>
+ <p>Pitch is positive down from horizontal. The near floor limit is D × R / H beyond the front rail when the front rail is the only obstruction. The lower RGB ray may be blocked by the chassis. The far limit uses the top RGB ray. Negative pitch means the optical axis points up. A lens pivot offset changes E and Z as the bracket rotates, so measure them again after each adjustment.</p>
+ <p>Keep the camera level side to side. Confirm both rail ends, bumper clearance, fasteners, USB cable and all three optical paths in CAD and on the mounted robot. With the robot disabled, check a tape mark on the front rail in the live image before tightening the bracket.</p>
+</details>
+<footer>Nominal projection for CAD · 27 in base · Dimensions are measured from the front rail unless marked otherwise.</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),set=(id,s)=>$(id).textContent=s;
+const defaults={E:-1,Z:-3.5,R:4,fy:931.2,cy:359.5,row:704};
+const dimensions=[
+ ["E","Forward from face",-5,5],
+ ["Z","Above tube top",-6,3],
+ ["R","Rail above floor",1,8]
+];
+for(const [id,label,min,max] of dimensions){
+ const wrap=document.createElement("div");wrap.className="control";
+ wrap.innerHTML='<div class="row"><label for="'+id+'"><b>'+id+'</b>'+label+'</label>'+
+ '<input id="'+id+'" type="number" step="any" min="'+min+'" max="'+max+'" value="'+defaults[id]+'"></div>'+
+ '<input id="'+id+'Slider" type="range" step="0.05" aria-label="'+label+' in inches" min="'+min+'" max="'+max+'" value="'+defaults[id]+'">';
+ $("controls").append(wrap);
+ $(id+"Slider").oninput=e=>{$(id).value=e.target.value;render()};
+ $(id).oninput=e=>{$(id+"Slider").value=e.target.value;render()};
+}
+const deg=a=>(a*180/Math.PI).toFixed(1)+"°", inch=d=>Number(d.toFixed(3))+" in";
+const distance=x=>x===Infinity?"Horizon":x*.0254>99?"> 99 m":(x*.0254).toFixed(2)+" m";
+function render(){
+ const a={};
+ let error="";
+ for(const k of Object.keys(defaults)){
+  const input=$(k);
+  a[k]=input.valueAsNumber;
+  if(!input.validity.valid||!Number.isFinite(a[k]))error="Enter an in-range value for "+k+".";
+ }
+ const {E,Z,R,fy,cy,row}=a;
+ if(row<=cy)error="Choose a rail pixel below the principal point.";
+ $("error").hidden=!error;
+ if(error){
+  set("error",error);$("view").replaceChildren();
+  for(const id of ["rowLabel","pitch","minimum","height","setback","near","far","level","rangeInfo","edgeInfo","clearance"])set(id,"—");
+  return;
+ }
+ $("front").setAttribute("aria-pressed",E===1.5&&Z===0);
+ $("under").setAttribute("aria-pressed",E===-1&&Z===-3.5);
+ const D=10-E,H=15+Z,sight=Math.atan2(H,D);
+ const angle=v=>Math.atan((v-cy)/fy);
+ const pitch=sight-angle(row),minimum=sight-angle(719),upper=pitch+angle(0),lower=pitch+angle(719);
+ const near=D*R/H,far=upper<=0?Infinity:(H+R)/Math.tan(upper)-D,level=upper<=0?Infinity:H/Math.tan(upper)-D;
+ set("pitch",deg(pitch));set("minimum",deg(minimum));set("rowLabel",row);
+ set("setback",inch(D));set("height",inch(H));
+ set("near",distance(near));set("far",distance(far));set("level",distance(level));
+ set("rangeInfo","The rail hides the first "+near.toFixed(1)+" in of floor. "+
+    (upper<=0?"The top ray reaches or passes the horizon.":"The top ray points "+deg(upper)+" down."));
+ set("edgeInfo",deg(angle(719)-angle(0))+" vertical field of view · "+(719-row)+" px below the rail edge.");
+ const warnings=[];
+ if(E<=0&&Z>=-2) warnings.push("Check for crossbar obstruction.");
+ const slant=Math.hypot(D,H)*2.54;
+ if(slant<50) warnings.push("The rail is "+slant.toFixed(1)+" cm from the lens, inside the nominal 50 cm focus limit. Test sharpness on a ball at contact.");
+ set("clearance",warnings.join(" "));
+ draw({E,Z,R,D,H,pitch,upper,sight,near,far});
+}
+function draw({E,Z,R,D,H,pitch,upper,sight,near,far}){
+ const k=10, rear=55,front=rear+27*k,bar=front-10*k;
+ const floor=350,rail=floor-R*k,top=rail-15*k,cx=bar+E*k,cy=top-Z*k;
+ const edge=911,ceiling=35,shadow=front+near*k;
+ // Exit the visible diagram on the right, at the floor, or at the ceiling.
+ function ray(angle){
+  const dy=Math.tan(angle);
+  const stop=dy>0?floor:ceiling;
+  const x=dy===0?edge:Math.min(edge,cx+(stop-cy)/dy);
+  return [x,cy+(x-cx)*dy];
+ }
+ const [ux,uy]=ray(upper),[ax,ay]=ray(pitch);
+ const bottom=uy<=ceiling+.001&&ux<edge?edge+","+ceiling:"";
+ const face=uy>floor-.001&&ux<edge?"":edge+","+floor;
+ const mark="#8da6b5",main="#9bf4de",gold="#ffe294",pale="#d7e5ec";
+ const path=(d,col=mark,width=1.4,dash="")=>'<path d="'+d+'" stroke="'+col+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'" fill="none"/>';
+ const line=(x,y,X,Y,...style)=>path("M"+x+" "+y+" L"+X+" "+Y,...style);
+ const label=(x,y,s,col=pale,align="middle",size=15)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" font-size="'+size+'" paint-order="stroke" stroke="#10232e" stroke-width="4" stroke-linejoin="round" fill="'+col+'">'+s+'</text>';
+ const rect=(x,y,w,h,fill,stroke=mark)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+stroke+'"/>';
+ function horizontal(x,X,y,txt){
+  return line(x,y,X,y)+line(x,y-6,x,y+6)+line(X,y-6,X,y+6)+label((x+X)/2,y-8,txt);
+ }
+ const at=(radius,a)=>[cx+radius*Math.cos(a),cy+radius*Math.sin(a)];
+ const arc=at(66,pitch);
+ let svg='<defs><pattern id="shade" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="7" height="7" fill="#523b33"/><path d="M0 0V7" stroke="#e6a184" stroke-width="2"/></pattern></defs>';
+ svg+='<polygon fill="#1c4949" points="'+[cx+","+cy,ux+","+uy,bottom,face,shadow+","+floor].join(" ")+'"/>';
+ svg+=line(30,floor,edge,floor,mark,2);
+ svg+=line(front,rail,edge,rail,"#5e848d",1,"4 5");
+ for(let i=1;i<=5;i++){
+  const x=front+i*.25/.0254*k;
+  svg+=line(x,floor,x,floor+7)+label(x,floor+25,(i*.25).toFixed(2)+" m",mark,"middle",14);
+ }
+ svg+=rect(rear,rail,front-rear,Math.min(14,k*R),"#40586a");
+ svg+=rect(bar-20,top+20,20,rail-top-20,"#1b333f","#40586a");
+ svg+=rect(bar-10,top,10,20,"#5b7784",pale);
+ svg+=line(bar-10,top,70,top)+line(rear,rail,70,rail);
+ svg+=line(82,top,82,rail)+line(76,top,88,top)+line(76,rail,88,rail);
+ svg+=label(119,(top+rail)/2+4,"15 in");
+ svg+=line(bar,top,bar,48,mark,1,"4 5")+line(front,rail,front,48,mark,1,"4 5");
+ svg+=horizontal(bar,front,49,"10 in");
+ svg+=line(rear,floor+4,rear,393)+line(front,floor+4,front,393)+horizontal(rear,front,388,"27 in chassis");
+ svg+=label(rear,412,"REAR",mark,"start",13)+label(front,412,"FRONT →",main,"middle",13);
+ svg+=label(43,top-12,"Tube top",pale,"start");
+ svg+='<polygon fill="url(#shade)" points="'+front+","+rail+" "+front+","+floor+" "+shadow+","+floor+'"/>';
+ svg+=line(cx,cy,shadow,floor,main,2)+line(cx,cy,ux,uy,main,2);
+ svg+=line(cx,cy,ax,ay,gold,2.6,"9 5")+line(cx,cy,cx+183,cy,mark,1.4,"6 4");
+ svg+=path("M"+(cx+66)+" "+cy+" A66 66 0 0 "+(pitch>=0?1:0)+" "+arc.join(" "),gold,2.5);
+ svg+=label(cx+170,cy-9,deg(Math.abs(pitch))+(pitch<0?" up":" down"),gold,"middle",17);
+ svg+='<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+gold+'" stroke="#10232e" stroke-width="2"/>';
+ svg+=line(cx,cy,cx+32,cy-29,pale,1)+label(cx+37,cy-26,"RGB lens",pale,"start");
+ svg+='<circle cx="'+front+'" cy="'+rail+'" r="5" fill="'+main+'"/>';
+ svg+=label(front-10,rail-8,"Rail edge",main,"end",14);
+ svg+=label(903,401,"Floor distance from front",mark,"end",14);
+ if(ux>=edge-.01)svg+=label(edge-6,Math.max(25,uy-9-Math.max(0,Math.tan(upper))*156),far===Infinity?"Horizon →":"Far floor "+distance(far)+" →",main,"end",14);
+ else if(uy>floor-.01)svg+=line(ux,floor-7,ux,floor+4,main,3);
+ else svg+=label(Math.min(834,ux+10),uy+15,"Horizon",main,"start",14);
+ $("view").innerHTML=svg;
+}
+function preset(changes){
+ for(const [k,value] of Object.entries(changes)){
+  $(k).value=value;
+  if($(k+"Slider"))$(k+"Slider").value=value;
+ }
+ render();
+}
+$("front").onclick=()=>preset({E:1.5,Z:0});
+$("under").onclick=()=>preset({E:-1,Z:-3.5});
+$("reset").onclick=()=>preset(defaults);
+for(const k of ["fy","cy","row"])$(k).oninput=render;
+render();
+</script>
+</html>
