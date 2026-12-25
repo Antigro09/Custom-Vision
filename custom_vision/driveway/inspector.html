@@ -746,6 +746,7 @@
             ><span id="held" class="miss"></span><span class="flex"></span
             ><span class="mono" id="camMeta"></span>
           </div>
+          <div id="teleop" class="mono" hidden style="padding:0 16px 12px;line-height:1.6;overflow-wrap:anywhere"></div>
         </section>
         <section>
           <div class="bar">
@@ -1565,8 +1566,15 @@
         show("held", held ? held + " predicted only" : "");
         show(
           "camMeta",
-          clip.demo ? "1280 × 720  /  25 FPS" : "1280 × 720  /  NT " + f.link,
+          clip.demo ? "1280 × 720  /  25 FPS" : "1280 × 720  /  NT " + f.link + (f.video ? "  ·  Video " + f.video : ""),
         );
+        $("teleop").hidden = !f.recording;
+        if (f.recording) {
+          const [, , , rb, vx, vy, omega] = f.recording;
+          show("teleop", [rb ? "RB held" : "RB released",
+            "Requested " + Math.hypot(vx, vy).toFixed(2) + " m/s",
+            omega.toFixed(3) + " rad/s", f.decision, f.practice].filter(Boolean).join("  ·  "));
+        }
         if (clip.combined && Number.isInteger(f.matches)) {
           const confirmed = frames === clip.confirmed?.frames;
           const assisted = confirmed || frames === clip.frames || frames === clip.combined.frames;

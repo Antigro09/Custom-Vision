@@ -306,3 +306,34 @@ The robot was stationary. Each network check lasted four minutes and used the sa
 The middle run had more empty packets. The retained reasons showed 13 aspect-ratio failures and one roundness failure after initial confirmation. That led to measuring the lower edge separately. In the last run the ball was about 1.887 m forward and 0.066 m right. Aim error was roughly −2°. The requested turn remained zero while disabled.
 
 The controller had its own brief interruption during the last run. A 110 ms interval between loop starts coincided with a large log download, followed by automatic reseeding and three MONO_LOST samples while pose history refilled. All camera packets were still present. During a separate 95-second observation at the end of that same run, the controller stayed in MONO_HOLD on 1,640 dashboard reads, with 1,894 valid camera packets. Avoid bulk log transfers while driving. The checks exclude physical turning, braking, moving targets, and obstacle clearance.
+
+## Automatic Teleop video
+
+The old preview kept a single image in memory. I could see exactly when the robot stopped in the logs, but I couldn't go back and see the rejected frame. This update records the frames that failed too.
+
+**Installation scope.** The updated practice camera launcher starts capture automatically when the matching Kitbot MONO_ASSIST program reports enabled Teleop. Both sides need the update. Running the plain preview command alone still saves nothing. The competition image, OAK pipeline, AprilTags and the PCS program are unchanged.
+
+The practice launcher uses the existing camera and sends the ball packet first. There is no second camera process. The recording subscriber checks the attached, enabled Teleop control word and a fresh `/Kitbot/Practice/RecordingV1` heartbeat against the camera's synchronized capture time. The heartbeat holds version 1, FPGA time, enable start time, RB state, applied vx, vy, yaw rate and group bearing error in radians. The last four values are an accepted request and an angle, not measured wheel speeds. Driver Station disable or E-stop ends capture. Auto, test, field management, missing time sync, disconnect and stale permission cannot start a recording. Network propagation can trim frames at the boundaries.
+
+**Check the result.** The Inspector camera line and `/Kitbot/Practice/Video` show recording progress, completion or an error. Look for `saved` and a frame count after disabling. Before cutting power, verify the new clip has `complete.json`. A power loss or camera failure can leave an incomplete clip. The video writer uses bounded queues and refuses to mark an overloaded clip complete. It syncs the pixels and index every 40 frames and on close, and checks for at least 2 GiB free every 25 frames. A storage error can stop recording while the camera still sends observations. No existing clips are automatically removed.
+
+The default directory is `~/driveway/teleop/` on the Jetson. Override it with an absolute `PRACTICE_VIDEO_DIR` in the existing service environment. Each enable gets its own private folder. Preserve the whole folder.
+
+| File | What is in it |
+| --- | --- |
+| manifest.json | Camera, survey, resolution and clip creation time |
+| frames.mjpg | Full 1280 × 720 JPEG sequence at the processed camera cadence, without overlays or audio |
+| frames.jsonl | Byte offsets, timestamps, detections, uncertain boxes, camera skips, ball packet, hold reason, control heartbeat and received DriveV1 rows |
+| complete.json | Final indexed frame count after a clean close |
+
+Use the server microsecond timestamps and session identity to match the WPILOG. The camera boot and mono packet capture stamp match the robot's MonoInputV1. Align by time within an enable, never by row number. On replay, the line below the camera shows RB, requested speed and turn rate, the latest decision and the camera verdict. The decision preview can lag the command. The raw DriveV1 stream and robot log remain authoritative. The timestamp is a host read time. Until a read delay is measured, replay deliberately leaves motion-compensated map positions unavailable. The video and boxes are still usable. Keep footage private, particularly indoors. Review rejected frames before labeling. The detector's boxes are predictions.
+
+To build the overlay from Custom-Vision, use a fresh output name. The bundle now contains the camera launcher as well as the Python modules. For a later disabled installation, extract to a new folder, update PREVIEW_ROOT to its 1086-inspector directory and replace /opt/vision/bin/practice-camera with the matching launcher. Keep the surveyed camera ID and plane hash. Check the service and recording status before relying on a clip. This source change alone does not update a running board.
+
+```sh
+python scripts/package_driveway.py build/teleop-inspector.tar.gz
+PYTHONPATH=.:../FRC-World-Model python -m pytest tests/test_teleop_video.py
+PYTHONPATH=.:../FRC-World-Model python -m custom_vision.driveway replay "$CLIP"
+```
+
+The desktop test uses a real loopback NetworkTables connection and synthetic frames. It checks saved pixels and drive rows, automatic start and stop, separate enables, incomplete clips on network loss, low storage, disabled states and stale timestamps. Jetson write throughput and actual camera latency under load remain unmeasured.

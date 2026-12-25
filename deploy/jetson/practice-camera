@@ -19,4 +19,5 @@ done
 check_profile || exit 78
 exec /bin/bash "$PREVIEW_ROOT/deploy/jetson/driveway.sh" preview \
     --camera "$PRACTICE_CAMERA" --plane "$PRACTICE_PLANE" \
+    --teleop-dir "${PRACTICE_VIDEO_DIR:-$HOME/driveway/teleop}" \
     --mono-practice --touch-arc 610 687 113 --port 16817

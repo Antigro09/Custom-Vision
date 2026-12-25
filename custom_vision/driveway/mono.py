@@ -301,6 +301,7 @@ class Sender:
 
     def send(self, us, dets, tracks, frame):
         stamp = self.clock.capture_server_us(self.nt, us)
+        self.last_packet = []
         status = self._publish(us, stamp, dets, tracks, frame)
         # Record only the first cause in a burst. Reconfirmation must not
         # overwrite the original cause between dashboard refreshes.
@@ -323,6 +324,7 @@ class Sender:
                 self.pub.set([])
                 return "Mono held · stale or disconnected"
         self.pub.set(row)
+        self.last_packet = row
         if row:
             return "Mono observations" if len(row) > 3 else "Mono · no target"
         if not stamp:

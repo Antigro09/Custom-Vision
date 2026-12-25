@@ -158,7 +158,7 @@ def record(args, read):
 
 
 def preview(args):
-    """Stationary preview only. Hold one encoded frame, never write video."""
+    """Live preview. Only a configured practice service may record Teleop."""
     from types import SimpleNamespace
 
     import cv2
@@ -196,7 +196,18 @@ def preview(args):
         args.port,
         recorder=stream,
     )
+    video = None
+    video_error = None
     try:
+        if getattr(args, "teleop_dir", None):
+            from .teleop import TeleopRecorder
+            if sender is None:
+                raise ValueError("--teleop-dir requires --mono-practice")
+            try:
+                video = TeleopRecorder(sender.nt, args.teleop_dir, args.camera, plane)
+            except Exception as exc:
+                video_error = "unavailable"
+                print("Teleop video unavailable:", exc, flush=True)
         start = None
         for attempt in range(20):
             try:
@@ -206,7 +217,7 @@ def preview(args):
                         touch.reset_camera()
                     last = -1.0
                     while True:
-                        frame, us, dets, _ = read()
+                        frame, us, dets, dropped = read()
                         if start is None:
                             start = us
                         t = (us - start) / 1e6
@@ -216,6 +227,16 @@ def preview(args):
                             if sender
                             else "off"
                         )
+                        if video:
+                            try:
+                                video.sample(frame, us, dets, read.uncertain, dropped,
+                                             sender.boot, link, sender.last_packet)
+                                estimate["video"] = video.writer.status
+                            except Exception as exc:
+                                estimate["video"] = "unavailable"
+                                print("Video unavailable:", exc, flush=True)
+                        elif video_error:
+                            estimate["video"] = video_error
                         if touch:
                             estimate["touch"] = touch.review(
                                 t, outline(frame), estimate
@@ -242,6 +263,8 @@ def preview(args):
                     raise
                 time.sleep(2)
     finally:
+        if video:
+            video.close()
         if sender:
             sender.close()
         server.shutdown()
@@ -252,7 +275,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="cmd", required=True)
     live = commands.add_parser(
-        "preview", help="Stationary live view without disk recording"
+        "preview", help="Live view with optional Teleop capture"
     )
     live.add_argument(
         "--mono-practice",
@@ -268,6 +291,7 @@ def main():
     )
     live.add_argument("--camera", required=True)
     live.add_argument("--plane", type=Path)
+    live.add_argument("--teleop-dir", type=Path)
     live.add_argument("--port", type=int, default=16816)
     labels = commands.add_parser("score")
     labels.add_argument("path", type=Path)

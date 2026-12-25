@@ -14,6 +14,7 @@ MODULES = (
     "demo.py",
     "session.py",
     "telemetry.py",
+    "teleop.py",
     "score.py",
     "inspector.html",
 )
@@ -30,6 +31,8 @@ def build(path, world):
         "config/v8-brio-bench.yaml",
         "docs/DRIVEWAY.md",
         "deploy/jetson/driveway.sh",
+        "deploy/jetson/practice-camera",
+        "deploy/jetson/practice-camera.service",
         "deploy/jetson/driveway.py",
     ]:
         sources[name] = ROOT / name

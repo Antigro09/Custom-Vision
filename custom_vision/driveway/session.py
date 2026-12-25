@@ -3,6 +3,7 @@
 import base64
 import json
 import math
+import os
 import queue
 import shutil
 import time
@@ -28,6 +29,12 @@ def frame_data(row, start, scene, poses, meta):
         (0.0, 0.0, 0.0) if meta["stationary"] else poses.lookup(tel, meta["delay_ms"])
     )
     result = scene.update(t, row["detections"], pose, tel["epoch"])
+    if "recording" in tel:
+        result.update(
+            recording=tel["recording"],
+            decision=tel.get("decision_preview", ""),
+            practice=tel.get("practice", ""),
+        )
     return dict(t=t, detections=row["detections"], link=tel["link"], **result)
 
 
@@ -43,7 +50,11 @@ class Recorder:
         delay_ms=None,
         drag=0.65,
         source="V8 webcam",
+        preview=True,
+        reserve_mib=512,
     ):
+        self.reserve_mib = reserve_mib
+        self.preview = preview
         self.path = Path(path)
         self.scene = Scene(plane, drag)
         self.meta = {
@@ -101,13 +112,16 @@ class Recorder:
                 while True:
                     job = self.jobs.get()
                     if job is None:
+                        if not self.preview:
+                            os.fsync(pixels.fileno())
+                            os.fsync(index.fileno())
                         return
                     frame, row = job
                     if (
                         self.count % 25 == 0
-                        and shutil.disk_usage(self.path).free < 512 * 1024**2
+                        and shutil.disk_usage(self.path).free < self.reserve_mib * 1024**2
                     ):
-                        raise RuntimeError("Less than 512 MiB free")
+                        raise RuntimeError(f"Less than {self.reserve_mib} MiB free")
                     ok, jpg = cv2.imencode(
                         ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90]
                     )
@@ -122,6 +136,11 @@ class Recorder:
                     index.write(data + "\n")
                     index.flush()
                     self.count += 1
+                    if not self.preview:
+                        if self.count % 40 == 0:
+                            os.fsync(pixels.fileno())
+                            os.fsync(index.fileno())
+                        continue
                     # Motion-compensated estimates need the following pose and run on replay.
                     info = frame_data(
                         row, self.start, self.scene, PoseIndex([]), self.meta
