@@ -1058,6 +1058,13 @@
           c.stroke();
           c.restore();
         }
+        if (f.touch?.arc) {
+          c.beginPath();
+          c.arc(...f.touch.arc,0,2*Math.PI);
+          c.lineWidth=2/scale;
+          c.strokeStyle=ice;
+          c.stroke();
+        }
         const indices = new Map(f.tracks.map((t) => [t.index, t]));
         f.detections.forEach((d, i) => {
           const tr = indices.get(i),
@@ -1813,7 +1820,7 @@
             if (frames.length > 100) frames.shift();
             pos = frames.length - 1;
             render();
-            show("info", clip.source==="V8 live"?"Live · unsaved":"Recording");
+            show("info", f.touch ? f.touch.state+"  ·  Optical crossings "+f.touch.count : clip.source==="V8 live"?"Live · unsaved":"Recording");
           }
         } catch {
           show("info", "Feed unavailable");

@@ -9,6 +9,8 @@ MODULES = (
     "__init__.py",
     "__main__.py",
     "geometry.py",
+    "mono.py",
+    "contact.py",
     "demo.py",
     "session.py",
     "telemetry.py",

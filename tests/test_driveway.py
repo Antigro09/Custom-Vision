@@ -572,3 +572,64 @@ def test_crossing_id_review_requires_repeated_direct_sightings():
     result = assess(frames, [uv] * 5, plane)
     assert result["coast"] == 2
     assert result["lanes"][1]["status"] == "missing"
+
+
+def test_mono_trial_only_sends_direct_surveyed_centers():
+    from custom_vision.driveway.mono import binding, packet
+
+    plane = Plane(survey(), "cam")
+    tracks = [{"id": 7, "index": 0}, {"id": 9, "index": None}]
+    row = packet(plane, 42, 123456, [hit(1.6, 0)], tracks)
+    assert row[:4] == [binding(plane), 42, 123456, 7]
+    assert row[4:] == pytest.approx([1.6, 0], abs=0.001)
+    assert packet(plane, 42, None, [hit()], tracks) == []
+    assert packet(plane, 42, 123456, [hit()], []) == []
+    assert packet(plane, 42, 123456, [], tracks) == row[:3]
+    for d in [
+        hit(4),
+        dict(hit(), confidence=0.35),
+        dict(hit(), predicted=True),
+        dict(hit(), temporal_recovery=True),
+        dict(hit(), ball_count=2),
+        dict(hit(), label="robot"),
+    ]:
+        assert packet(plane, 42, 123456, [d], tracks) == []
+
+
+def test_partial_arc_requires_approach_and_counts_once():
+    from custom_vision.driveway.contact import Touch, outline
+
+    img = np.zeros((720, 1280, 3), np.uint8)
+    cv2.circle(img, (610, 687), 113, (0, 210, 230), -1)
+    arc = outline(img)
+    assert arc == pytest.approx((610, 687, 113), abs=2)
+    t = Touch((610, 687, 113))
+    far = (610, 580, 102)
+    for i, a in enumerate([arc] * 4 + [far] * 4 + [arc] * 8):
+        result = t.update(i * 0.05, a)
+        assert result["count"] == int(i >= 10)
+    for i, a in enumerate([far] * 4 + [None] + [arc] * 5):
+        assert t.update(1 + i * 0.05, a)["count"] == 1
+    cv2.circle(img, (850, 687), 113, (0, 210, 230), -1)
+    assert outline(img) is None
+
+
+def test_touch_reranks_without_removing_observations():
+    from custom_vision.driveway.contact import Touch
+
+    scene = Scene(Plane(survey(), "cam"))
+    f = None
+    for i in range(8):
+        f = scene.update(i * 0.05, [hit(1.5, 0), hit(2.5, 0)])
+    near, far = f["tracks"]
+    near["x"] = 0.55
+    assert f["choices"]["0.5"][0]["id"] == near["id"]
+    touch = Touch((610, 687, 113))
+    for i, arc in enumerate([(610, 580, 100)] * 3 + [(610, 687, 113)] * 3):
+        touch.review(0.05 * i, arc, f)
+    assert touch.count == 1
+    assert len(f["tracks"]) == 2
+    assert f["choices"]["0.5"][0]["id"] == far["id"]
+    near["id"] += 20
+    touch.review(0.35, None, f)
+    assert f["choices"]["0.5"][0]["id"] == far["id"]

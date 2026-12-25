@@ -169,13 +169,25 @@ def preview(args):
     import time
 
     stream = SimpleNamespace(latest=None)
+    touch = None
+    if getattr(args, "touch_arc", None):
+        from .contact import Touch, outline
+
+        touch = Touch(args.touch_arc)
+    sender = None
+    if getattr(args, "mono_practice", False):
+        from .mono import Sender
+
+        if plane is None:
+            raise ValueError("Practice observations need a surveyed plane")
+        sender = Sender(plane)
     if not args.camera.startswith("/dev/v4l/by-id/"):
         raise ValueError("Use a stable USB camera path")
     server = serve(
         {
-            "title": "Live webcam",
+            "title": "Practice · robot relative" if sender else "Live webcam",
             "source": "V8 live",
-            "mode": "Stationary",
+            "mode": "Robot relative" if sender else "Stationary",
             "live": True,
             "frames": [],
         },
@@ -195,6 +207,15 @@ def preview(args):
                             start = us
                         t = (us - start) / 1e6
                         estimate = scene.update(t, dets)
+                        link = (
+                            sender.send(us, dets, estimate["tracks"])
+                            if sender
+                            else "off"
+                        )
+                        if touch:
+                            estimate["touch"] = touch.review(
+                                t, outline(frame), estimate
+                            )
                         if t - last < 0.09:
                             continue
                         ok, jpg = cv2.imencode(
@@ -204,17 +225,21 @@ def preview(args):
                             raise RuntimeError("Preview encoding failed")
                         stream.latest = (
                             us / 1e6,
-                            dict(t=t, detections=dets, link="off", **estimate),
+                            dict(t=t, detections=dets, link=link, **estimate),
                             jpg,
                         )
                         last = t
             except (RuntimeError, ValueError, cv2.error) as exc:
                 stream.latest = None
+                if sender:
+                    raise
                 print(f"Preview unavailable: {exc}", flush=True)
                 if attempt == 19:
                     raise
                 time.sleep(2)
     finally:
+        if sender:
+            sender.close()
         server.shutdown()
         server.server_close()
 
@@ -224,6 +249,18 @@ def main():
     commands = parser.add_subparsers(dest="cmd", required=True)
     live = commands.add_parser(
         "preview", help="Stationary live view without disk recording"
+    )
+    live.add_argument(
+        "--mono-practice",
+        action="store_true",
+        help="Send observed ball centers to team 1086 for a supervised practice trial",
+    )
+    live.add_argument(
+        "--touch-arc",
+        type=float,
+        nargs=3,
+        metavar=("U", "V", "R"),
+        help="Read-only optical contact reference in pixels for this camera",
     )
     live.add_argument("--camera", required=True)
     live.add_argument("--plane", type=Path)
